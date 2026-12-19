@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (
     QTextBrowser, QVBoxLayout, QWidget,
 )
 
+from release_signature import MAX_BUNDLE, verify_release
+from privacy import Privacy, PROFILES, SecretOutput
 from localization import LANGUAGES, translate
 from password_presets import PRESETS, FIELDS, decode_profile, encode_profile, validate_profile
 from diagnostics import CrashReporter
@@ -108,7 +110,7 @@ class CurrentPageStack(QStackedWidget):
         return page.minimumSizeHint() if page is not None else super().minimumSizeHint()
 
 
-class PasswordWindow(QMainWindow):
+class PasswordWindow(QMainWindow, Privacy):
     def __init__(self, auto_check=True, reporter=None):
         super().__init__()
         self.setFont(reference_font())
@@ -344,7 +346,7 @@ class PasswordWindow(QMainWindow):
 
         password_row = QHBoxLayout()
         password_row.setSpacing(7)
-        self.output = QLineEdit()
+        self.output = SecretOutput()
         self.output.setObjectName('passwordOutput')
         self.output.setReadOnly(True)
         self.output.setEchoMode(QLineEdit.EchoMode.Password)
@@ -650,11 +652,11 @@ class PasswordWindow(QMainWindow):
         clipboard_row.addWidget(self.clear_clipboard_checkbox, 1)
         self.clipboard_timeout_combo = QComboBox()
         self.clipboard_timeout_combo.setObjectName('clipboardTimeoutCombo')
-        for caption, seconds in (('30 Sekunden', 30), ('60 Sekunden', 60),
+        for caption, seconds in (('10 Sekunden', 10), ('15 Sekunden', 15), ('30 Sekunden', 30), ('60 Sekunden', 60),
                                  ('2 Minuten', 120)):
             self.clipboard_timeout_combo.addItem(caption, seconds)
         saved_seconds = self.settings.value(
-            'security/clipboard_seconds', 60, type=int
+            'security/clipboard_seconds', 30, type=int
         )
         timeout_index = self.clipboard_timeout_combo.findData(saved_seconds)
         self.clipboard_timeout_combo.setCurrentIndex(max(0, timeout_index))
@@ -682,7 +684,12 @@ class PasswordWindow(QMainWindow):
         self.history_confirm_checkbox.toggled.connect(
             lambda v: self.settings.setValue('security/confirm_history', v)
         )
-        security_card.body.addWidget(self.history_confirm_checkbox)
+        options = QHBoxLayout()
+        options.addWidget(self.history_confirm_checkbox, 1)
+        self.security_profiles = QPushButton('Sicherheitsprofile')
+        self.security_profiles.clicked.connect(self.privacy_settings)
+        options.addWidget(self.security_profiles)
+        security_card.body.addLayout(options)
         self.clear_clipboard_checkbox.setToolTip(
             'Nur löschen, solange das kopierte Passwort noch in der Zwischenablage steht.'
         )
@@ -901,7 +908,12 @@ class PasswordWindow(QMainWindow):
         self.status = QLabel('')
         self.status.setObjectName('globalStatus')
         self.status.setWordWrap(True)
-        content_layout.addWidget(self.status)
+        status_row = QHBoxLayout()
+        status_row.addWidget(self.status, 1)
+        self.countdown = QLabel()
+        status_row.addWidget(self.countdown)
+        content_layout.addLayout(status_row)
+        self.init_privacy()
 
         self.language_combo.currentIndexChanged.connect(self.change_language)
         self.apply_colors()
@@ -1117,6 +1129,8 @@ class PasswordWindow(QMainWindow):
         elif self._clipboard_secret:
             self.clipboard_timer.start(self.clipboard_timeout_combo.currentData() * 1000)
 
+        self.refresh_countdown()
+
     def remember_copied_password(self, secret):
         """Track only our clipboard content, never overwrite newer user copies."""
         self.clipboard_timer.stop()
@@ -1128,6 +1142,8 @@ class PasswordWindow(QMainWindow):
     def clear_copied_password(self):
         secret = self._clipboard_secret
         self._clipboard_secret = None
+        self.clipboard_timer.stop()
+        self.refresh_countdown()
         if secret and self.clear_clipboard_checkbox.isChecked():
             clipboard = QApplication.clipboard()
             if clipboard.text() == secret:
@@ -1228,7 +1244,7 @@ class PasswordWindow(QMainWindow):
             self._set_ui(self.length_label, 'Länge:')
             self.length.setRange(8, 128)
             self.length_slider.setRange(8, 128)
-            self.length.setValue(20)
+            self.length.setValue(PROFILES[self.profile][0])
             self._set_ui(self.generate_button, 'Passwort generieren')
             self._set_ui(self.ocean_page_title, 'PASSWORT ERSTELLEN')
             self._set_ui(self.ocean_output_caption, 'Generiertes Passwort')
@@ -1236,16 +1252,16 @@ class PasswordWindow(QMainWindow):
             self.ocean_min_label.setText('8')
             self.ocean_max_label.setText('128')
             self._set_placeholder(self.output, 'Generiertes Passwort')
-        self.output.clear()
-        self._set_ui(self.strength_label, '🛡  Stärke: --')
-        self.strength_bar.setValue(0)
-        self._set_ui(self.ocean_strength_value, '--')
+        self.clear_result()
         self.update_ocean_presentation()
         self._set_ui(self.status, '')
         if self.reporter is not None:
             self.reporter.note('MODE_CHANGED', 'passphrase' if self._phrase_mode else 'password', force=True)
 
     def toggle_visibility(self, visible):
+        self.reveal_timer.stop()
+        if visible:
+            self.reveal_timer.start(PROFILES[self.profile][2] * 1000)
         self.output.setEchoMode(
             QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password
         )
@@ -1253,6 +1269,9 @@ class PasswordWindow(QMainWindow):
 
     def show_history(self):
         """Show only passwords from this session; never persist history."""
+        if not self.history_enabled:
+            return
+        self.expire_history()
         if self.history_confirm_checkbox.isChecked():
             answer = QMessageBox.question(
                 self, self._t('Privatsphäre'),
@@ -1273,20 +1292,48 @@ class PasswordWindow(QMainWindow):
         explanation.setWordWrap(True)
         layout.addWidget(explanation)
         entries = QListWidget()
-        for kind, secret in reversed(self._history):
-            entries.addItem(f'{self._t(kind)}: {secret}')
+        self.expire_history()
+        self._history_dialog = dialog
+        for kind, _ in reversed(self._history):
+            entries.addItem(f'{self._t(kind)} · ••••••••')
+        reveal_timer = QTimer(dialog)
+        reveal_timer.setSingleShot(True)
+
+        def mask():
+            reveal_timer.stop()
+            for row, (kind, _) in enumerate(reversed(self._history)):
+                entries.item(row).setText(f'{self._t(kind)} · ••••••••')
+
+        def reveal():
+            self.expire_history()
+            mask()
+            row = entries.currentRow()
+            if 0 <= row < len(self._history):
+                entries.item(row).setText(self._history[-1-row][1])
+                reveal_timer.start(PROFILES[self.profile][2] * 1000)
+
+        self._history_mask = mask
+        dialog.installEventFilter(self)
+        reveal_timer.timeout.connect(mask)
+        entries.currentRowChanged.connect(mask)
+        if entries.count():
+            entries.setCurrentRow(0)
         layout.addWidget(entries, 1)
         actions = QHBoxLayout()
+        reveal_button = QPushButton(self._t('Anzeigen'))
+        reveal_button.clicked.connect(reveal)
+        reveal_button.setEnabled(bool(self._history))
+        actions.addWidget(reveal_button)
         copy_button = QPushButton(self._t('Ausgewähltes kopieren'))
         copy_button.setEnabled(bool(self._history))
 
         def copy_selected():
+            self.expire_history()
             item = entries.currentRow()
-            if item < 0:
+            if not 0 <= item < len(self._history):
                 return
             secret = self._history[-1 - item][1]
-            QApplication.clipboard().setText(secret)
-            self.remember_copied_password(secret)
+            self.copy_secret(secret)
             dialog.accept()
             self._set_ui(self.status, 'Eintrag aus dem Verlauf kopiert.')
 
@@ -1295,7 +1342,7 @@ class PasswordWindow(QMainWindow):
         clear_button = QPushButton(self._t('Verlauf löschen'))
 
         def clear_history():
-            self._history.clear()
+            self.purge_history()
             entries.clear()
             copy_button.setEnabled(False)
 
@@ -1306,6 +1353,18 @@ class PasswordWindow(QMainWindow):
         actions.addWidget(close_button)
         layout.addLayout(actions)
         dialog.exec()
+        dialog.removeEventFilter(self)
+        self._history_mask = None
+        self._history_dialog = None
+        reveal_timer.stop()
+        entries.clear()
+        dialog.deleteLater()
+
+    def eventFilter(self, obj, event):
+        if (obj is getattr(self, '_history_dialog', None)
+                and event.type() == QEvent.Type.WindowDeactivate and self._history_mask):
+            self._history_mask()
+        return super().eventFilter(obj, event)
 
     def show_info(self):
         """Open Info as the fourth page inside the existing main window."""
@@ -1498,6 +1557,11 @@ class PasswordWindow(QMainWindow):
         """Keep only window geometry, never secrets or session history."""
         if event.isAccepted():
             self.clear_clipboard_on_exit()
+            self.purge_history()
+            self.reveal_timer.stop()
+            self.result_timer.stop()
+            self.output.clear()
+            self.refresh_countdown()
             self.clipboard_timer.stop()
             self._clipboard_secret = None
             self.settings.setValue('window/geometry', self.saveGeometry())
@@ -1596,20 +1660,19 @@ class PasswordWindow(QMainWindow):
             QMessageBox.warning(self, self._t('Auswahl fehlt'), self._t(str(error)))
             return
 
+        self.show_button.setChecked(False)
         self.output.setText(generated)
         self._set_ui(self.strength_label, f'🛡  Stärke: {label}')
         self._set_ui(self.ocean_strength_value, label)
         self.strength_bar.setValue(score)
         self._set_ui(self.status, f'{kind} erstellt.')
-        self._history.append((kind, generated))
-        del self._history[:-20]
+        self.record_secret(kind, generated)
         if self.reporter is not None:
             self.reporter.note('GENERATED', f'mode={kind.lower()}', force=True)
 
     def copy(self):
         if self.output.text():
-            QApplication.clipboard().setText(self.output.text())
-            self.remember_copied_password(self.output.text())
+            self.copy_secret(self.output.text())
             self._set_ui(self.status, 'In die Zwischenablage kopiert.')
 
     @staticmethod
@@ -2041,6 +2104,37 @@ class PasswordWindow(QMainWindow):
         self.progress_bar.setValue(0)
         self.progress_bar.show()
         self._set_ui(self.update_status, f'Lade {self._download_version} von GitHub herunter …')
+        self._verified_manifest = None
+        self.request_signature()
+
+    def request_signature(self):
+        url = self._download_asset['browser_download_url'] + '.sigstore.json'
+        self.download_reply = self.network.get(self.make_request(url))
+        self.download_reply.setReadBufferSize(MAX_BUNDLE + 1)
+        self.download_reply.readyRead.connect(self.limit_signature)
+        self.download_reply.finished.connect(self.signature_finished)
+
+    def limit_signature(self):
+        if self.download_reply and self.download_reply.bytesAvailable() > MAX_BUNDLE:
+            self.download_reply.abort()
+
+    def signature_finished(self):
+        reply = self.download_reply
+        try:
+            if reply.error() != QNetworkReply.NetworkError.NoError:
+                raise ValueError('Missing signature')
+            verify_release(self._download_channel, self._download_version,
+                           self._download_asset, bytes(reply.readAll()))
+        except Exception:
+            self.download_error = self._t('Signatur fehlt oder ist ungültig. Installation blockiert.')
+            self.download_finished()
+            return
+        reply.deleteLater()
+        self.start_verified_download()
+
+    def start_verified_download(self):
+        self._verified_manifest = (self._download_channel, self._download_version,
+                                   dict(self._download_asset))
         self.download_reply = self.network.get(self.make_request(self._download_asset['browser_download_url']))
         self.download_reply.readyRead.connect(self.read_download_data)
         self.download_reply.downloadProgress.connect(self.on_download_progress)
@@ -2051,6 +2145,10 @@ class PasswordWindow(QMainWindow):
             return
         data = bytes(self.download_reply.readAll())
         if not data:
+            return
+        if self.download_bytes + len(data) > int(self._download_asset.get('size', -1)):
+            self.download_error = 'Die Dateigröße stimmt nicht mit dem GitHub-Release überein.'
+            self.download_reply.abort()
             return
         if self.save_file.write(data) != len(data):
             self.download_error = 'Die neue Version konnte nicht vollständig gespeichert werden.'
@@ -2072,7 +2170,8 @@ class PasswordWindow(QMainWindow):
             return
         installed_successfully = False
         try:
-            self.read_download_data()
+            if not self.download_error:
+                self.read_download_data()
             if self.download_error:
                 raise ValueError(self.download_error)
             if reply.error() != QNetworkReply.NetworkError.NoError:
@@ -2085,6 +2184,9 @@ class PasswordWindow(QMainWindow):
             actual_digest = self.download_hash.hexdigest()
             if actual_digest.lower() != expected_digest.split(':', 1)[1].lower():
                 raise ValueError('Die SHA-256-Prüfsumme stimmt nicht überein!')
+            if getattr(self, '_verified_manifest', None) != (
+                    self._download_channel, self._download_version, self._download_asset):
+                raise ValueError(self._t('Signatur fehlt oder ist ungültig. Installation blockiert.'))
             if not self.save_file.commit():
                 raise OSError(self.save_file.errorString())
             # Stable and Unstable use separate settings stores. Copy only the
@@ -2170,6 +2272,7 @@ class PasswordWindow(QMainWindow):
                     self.download_stage.unlink(missing_ok=True)
                 except OSError:
                     pass
+            self._verified_manifest = None
             self.save_file = None
             self.download_stage = None
             self._rollback_pending = False
@@ -2189,6 +2292,8 @@ if __name__ == '__main__':
     app.setStyle('Fusion')
     reporter.log('QT_ENVIRONMENT', f'Qt platform={app.platformName()}')
     if '--verify-bundle' in sys.argv:
+        from sigstore.verify import Verifier
+        Verifier.production(offline=True)
         # Release CI calls the packaged executable on Windows. This validates
         # Qt plugins, asset paths, icons and top-level navigation without
         # making network requests or exposing generated passwords.

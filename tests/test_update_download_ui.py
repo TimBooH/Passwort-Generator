@@ -95,6 +95,37 @@ class UpdateDownloadUiTests(unittest.TestCase):
             )),
         ]
         self.mocks = [self.enterContext(patch) for patch in patches]
+        # Isolate the existing payload/rollback tests from signature transport.
+        self.signature_patch = mock.patch.object(
+            self.window, 'request_signature', self.window.start_verified_download)
+        self.signature_patch.start()
+        self.addCleanup(self.signature_patch.stop)
+
+    def test_bad_signature_stops_before_payload(self):
+        self.signature_patch.stop()
+        self.reply.readAll.side_effect = [b'invalid']
+        self.window.download_update()
+        with mock.patch.object(self.main, 'verify_release', side_effect=ValueError):
+            self.window.signature_finished()
+        self.assertEqual(self.window.network.get.call_count, 1)
+        self.assertFalse(self.window.download_target.exists())
+        self.assertTrue(self.window.channel_combo.isEnabled())
+        self.mocks[5].assert_not_called()
+        self.mocks[7].assert_not_called()
+
+    def test_valid_signature_starts_payload(self):
+        self.signature_patch.stop()
+        signature = mock.Mock()
+        signature.error.return_value = self.main.QNetworkReply.NetworkError.NoError
+        signature.readAll.return_value = b'signed'
+        self.window.network.get.side_effect = [signature, self.reply]
+        self.window.download_update()
+        with mock.patch.object(self.main, 'verify_release') as verify:
+            self.window.signature_finished()
+            verify.assert_called_once_with('stable', 'snapshot-version', self.asset, b'signed')
+        self.assertEqual(self.window.network.get.call_count, 2)
+        self.window.download_finished()
+        self.assertEqual(self.window.download_target.read_bytes(), self.payload)
 
     def assert_temporary_settings(self, settings):
         settings_path = Path(settings.fileName()).resolve()

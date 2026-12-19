@@ -85,6 +85,9 @@ with tempfile.TemporaryDirectory() as temp:
     window._download_channel = window.update_channel
     window._download_version = window.latest_version
     window._download_asset = dict(window.latest_asset)
+    # This fixture starts after the separate signature step.
+    window._verified_manifest = (window._download_channel, window._download_version,
+                                 dict(window._download_asset))
     window.latest_asset = None
     window.channel_combo.setEnabled(False)
 

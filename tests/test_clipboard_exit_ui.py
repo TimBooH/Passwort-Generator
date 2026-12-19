@@ -102,3 +102,61 @@ class ClipboardExitUiTests(unittest.TestCase):
         self.window.copy()
         self.window.clear_clipboard_on_exit()
         self.assertEqual(self.clipboard.text(), 'disabled-password')
+
+    def test_sensitive_formats_and_countdown(self):
+        data = self.clipboard.mimeData()
+        self.assertEqual(bytes(data.data('x-kde-passwordManagerHint')), b'secret')
+        self.assertTrue(any('ExcludeClipboardContentFromMonitorProcessing' in fmt
+                            for fmt in data.formats()))
+        self.assertTrue(self.window.countdown.text())
+        self.clipboard.setText('new')
+        self.assertFalse(self.window.countdown.text())
+        self.assertFalse(self.window.clipboard_timer.isActive())
+
+    def test_profiles_and_session_expiry(self):
+        window = self.window
+        for key, length, seconds, visible, minutes in (
+                ('standard', 20, 30, 10, 15), ('high', 32, 15, 5, 5),
+                ('maximum', 64, 10, 3, 1)):
+            window.apply_security(key, True, minutes)
+            self.assertEqual(window.length.value(), length)
+            self.assertEqual(window.clipboard_timeout_combo.currentData(), seconds)
+            window.generate()
+            window.show_button.setChecked(True)
+            self.assertEqual(window.reveal_timer.interval(), visible * 1000)
+            self.assertEqual(window.result_timer.interval(), minutes * 60000)
+            self.assertEqual(bool(window._history), key != 'maximum')
+            window.clear_result()
+            self.assertFalse(window.output.text())
+            self.assertFalse(window.show_button.isChecked())
+            if window._history:
+                window._history_times[0] -= 901
+                window.expire_history()
+                self.assertFalse(window._history)
+        window.apply_security('standard', True, 15)
+
+    def test_history_masks_on_selection(self):
+        window = self.window
+        window.apply_security('standard', True, 15)
+        window.history_confirm_checkbox.setChecked(False)
+        window.record_secret('Passwort', 'old-test-value')
+        window.record_secret('Passwort', 'new-test-value')
+        observed = []
+
+        def inspect():
+            dialog = window._history_dialog
+            entries = dialog.findChild(self.main.QListWidget)
+            observed.append(entries.item(0).text())
+            button = next(b for b in dialog.findChildren(self.main.QPushButton)
+                          if b.text() == window._t('Anzeigen'))
+            button.click()
+            observed.append(entries.item(0).text())
+            entries.setCurrentRow(1)
+            observed.append(entries.item(0).text())
+            return 0
+
+        with mock.patch.object(self.main.QDialog, 'exec', side_effect=inspect):
+            window.show_history()
+        self.assertNotIn('new-test-value', observed[0])
+        self.assertEqual(observed[1], 'new-test-value')
+        self.assertEqual(observed[0], observed[2])

@@ -103,7 +103,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pyinstaller --noconfirm --clean --windowed --name PasswortGenerator --add-data "assets/fonts:assets/fonts" main.py
+          pyinstaller --noconfirm --collect-data sigstore --recursive-copy-metadata sigstore --clean --windowed --name PasswortGenerator --add-data "assets/fonts:assets/fonts" main.py
+          dist/PasswortGenerator/PasswortGenerator --verify-bundle
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
           cp -r dist/PasswortGenerator AppDir/usr/bin/
           cp assets/de.timbooh.passwortgenerator.svg AppDir/de.timbooh.passwortgenerator.svg
@@ -166,7 +167,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python -m compileall -q .
           if ($LASTEXITCODE -ne 0) { throw 'Source syntax errors' }
-          foreach ($test in @('test_password_core.py', 'test_glass_ui.py', 'test_release_history.py', 'test_localization.py', 'test_password_presets.py', 'test_windows_installer.py', 'test_v020_password_rules.py', 'test_updater.py', 'test_update_channels.py', 'test_password_entropy.py', 'test_clipboard_exit_ui.py', 'test_update_download_ui.py', 'test_strength_entropy_ui.py', 'test_ai_team.py')) {
+          foreach ($test in @('test_password_core.py', 'test_glass_ui.py', 'test_release_history.py', 'test_localization.py', 'test_password_presets.py', 'test_windows_installer.py', 'test_v020_password_rules.py', 'test_updater.py', 'test_update_channels.py', 'test_password_entropy.py', 'test_clipboard_exit_ui.py', 'test_release_signature.py', 'test_update_download_ui.py', 'test_strength_entropy_ui.py', 'test_ai_team.py')) {
             python -m unittest discover -s tests -p $test -v
             if ($LASTEXITCODE -ne 0) { throw "Failed test $test" }
           }
@@ -187,7 +188,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python tools/make_windows_icon.py
           if ($LASTEXITCODE -ne 0) { throw 'Icon generator failed' }
-          pyinstaller --noconfirm --clean --windowed --onedir --name PasswortGenerator --icon assets/passwortgenerator.ico --add-data "assets/passwortgenerator.ico;assets" --add-data "assets/fonts;assets/fonts" main.py
+          pyinstaller --noconfirm --collect-data sigstore --recursive-copy-metadata sigstore --clean --windowed --onedir --name PasswortGenerator --icon assets/passwortgenerator.ico --add-data "assets/passwortgenerator.ico;assets" --add-data "assets/fonts;assets/fonts" main.py
           if ($LASTEXITCODE -ne 0) { throw 'Windows PyInstaller preview failed' }
           $exe = Join-Path $PWD 'dist\PasswortGenerator\PasswortGenerator.exe'
           $smoke = Start-Process -FilePath $exe -ArgumentList '--verify-bundle' -Wait -PassThru
@@ -232,9 +233,45 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  sign-preview:
+    needs: [linux-preview, windows-preview]
+    if: github.ref == 'refs/heads/unstable' && github.repository == 'TimBooH/Passwort-Generator'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: PasswortGenerator-UNSTABLE-*
+          path: preview-assets
+          merge-multiple: true
+      - name: Sign both tested package manifests and verify exact workflow identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install sigstore==4.6.0
+          short="${GITHUB_SHA:0:12}"
+          python release_signature.py unstable "UNSTABLE $short" \
+            "preview-assets/PasswortGenerator-UNSTABLE-$short-x86_64.AppImage" \
+            "preview-assets/PasswortGenerator-UNSTABLE-$short-Setup-x64.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PasswortGenerator-UNSTABLE-Signatures
+          path: preview-assets/*.sigstore.json
+          if-no-files-found: error
+          retention-days: 14
+
   publish-unstable-downloads:
     # No PAT or GitHub Releases: use built-in GITHUB_TOKEN on THIS repository.
-    needs: [linux-preview, windows-preview]
+    needs: [linux-preview, windows-preview, sign-preview]
     if: github.ref == 'refs/heads/unstable' && github.repository == 'TimBooH/Passwort-Generator'
     runs-on: ubuntu-22.04
     timeout-minutes: 12
@@ -370,7 +407,7 @@ jobs:
           fi
           # The two new asset names include the commit SHA. Upload first,
           # then update the visible title only once both uploads are present.
-          gh release upload unstable "preview-assets/$linux" "preview-assets/$windows"             --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload unstable "preview-assets/$linux.sigstore.json" "preview-assets/$windows.sigstore.json" "preview-assets/$linux" "preview-assets/$windows"             --repo "$GITHUB_REPOSITORY" --clobber
           linux_sha="$(sha256sum "preview-assets/$linux" | cut -d' ' -f1)"
           windows_sha="$(sha256sum "preview-assets/$windows" | cut -d' ' -f1)"
           linux_size="$(wc -c < "preview-assets/$linux" | tr -d '[:space:]')"
@@ -378,7 +415,7 @@ jobs:
           for attempt in 1 2 3 4 5 6; do
             release="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/unstable")"
             if RELEASE_JSON="$release" LINUX_NAME="$linux" WINDOWS_NAME="$windows"                LINUX_SHA="$linux_sha" WINDOWS_SHA="$windows_sha"                LINUX_SIZE="$linux_size" WINDOWS_SIZE="$windows_size"                python - <<'PY'
-          import json, os
+          import json, os, hashlib, pathlib
           release = json.loads(os.environ["RELEASE_JSON"])
           assert release.get("tag_name") == "unstable"
           assert release.get("prerelease") is True
@@ -386,6 +423,9 @@ jobs:
           assets = {a["name"]: a for a in release.get("assets", [])}
           for prefix, name in (("LINUX", os.environ["LINUX_NAME"]),
                                ("WINDOWS", os.environ["WINDOWS_NAME"])):
+              sig = name + ".sigstore.json"
+              raw = (pathlib.Path("preview-assets") / sig).read_bytes()
+              assert assets[sig]["digest"] == "sha256:" + hashlib.sha256(raw).hexdigest()
               asset = assets[name]
               assert asset["size"] == int(os.environ[prefix + "_SIZE"])
               assert asset.get("digest") == "sha256:" + os.environ[prefix + "_SHA"]
@@ -412,7 +452,7 @@ jobs:
           # are checked and the release now points at the new build.
           while IFS=$'\t' read -r id filename; do
             [[ -n "$id" ]] || continue
-            if [[ "$filename" != "$linux" && "$filename" != "$windows" ]]; then
+            if [[ "$filename" != "$linux" && "$filename" != "$windows" && "$filename" != "$linux.sigstore.json" && "$filename" != "$windows.sigstore.json" ]]; then
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
             fi
           done < <(gh api "repos/$GITHUB_REPOSITORY/releases/tags/unstable"             --jq '.assets[] | [.id, .name] | @tsv')

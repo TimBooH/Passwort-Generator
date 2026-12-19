@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 concurrency:
   group: passwortgenerator-windows-${{ github.ref }}
@@ -71,7 +72,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Syntax check failed' }
           python -m compileall -q tests
           if ($LASTEXITCODE -ne 0) { throw 'Test syntax check failed' }
-          foreach ($test in @('test_password_core.py', 'test_glass_ui.py', 'test_release_history.py', 'test_localization.py', 'test_password_presets.py', 'test_windows_installer.py', 'test_v020_password_rules.py', 'test_updater.py', 'test_update_channels.py', 'test_password_entropy.py', 'test_clipboard_exit_ui.py', 'test_update_download_ui.py', 'test_strength_entropy_ui.py', 'test_ai_team.py')) {
+          foreach ($test in @('test_password_core.py', 'test_glass_ui.py', 'test_release_history.py', 'test_localization.py', 'test_password_presets.py', 'test_windows_installer.py', 'test_v020_password_rules.py', 'test_updater.py', 'test_update_channels.py', 'test_password_entropy.py', 'test_clipboard_exit_ui.py', 'test_release_signature.py', 'test_update_download_ui.py', 'test_strength_entropy_ui.py', 'test_ai_team.py')) {
             python -m unittest discover -s tests -p $test -v
             if ($LASTEXITCODE -ne 0) { throw "Failed test file: $test" }
           }
@@ -106,7 +107,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python tools/make_windows_icon.py
           if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed' }
-          pyinstaller --noconfirm --clean --windowed --onedir --name PasswortGenerator --icon assets/passwortgenerator.ico --add-data "assets/passwortgenerator.ico;assets" --add-data "assets/fonts;assets/fonts" main.py
+          pyinstaller --noconfirm --collect-data sigstore --recursive-copy-metadata sigstore --clean --windowed --onedir --name PasswortGenerator --icon assets/passwortgenerator.ico --add-data "assets/passwortgenerator.ico;assets" --add-data "assets/fonts;assets/fonts" main.py
           if ($LASTEXITCODE -ne 0) { throw 'Windows PyInstaller failed' }
           $executable = Join-Path $PWD 'dist\PasswortGenerator\PasswortGenerator.exe'
           if (!(Test-Path $executable)) { throw 'Compiled Windows executable missing' }
@@ -142,6 +143,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = "${{ steps.version.outputs.tag }}"
+          python release_signature.py stable $tag "release-windows\PasswortGenerator-Setup-x64.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed' }
           $found = $false
           for ($i = 0; $i -lt 36; $i++) {
             gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
@@ -152,7 +155,7 @@ jobs:
             Start-Sleep -Seconds 8
           }
           if (!$found) { throw "Release $tag not found; refusing to publish unlinked Windows files" }
-          gh release upload $tag "release-windows\PasswortGenerator-Setup-x64.exe" "release-windows\SHA256SUMS-windows.txt" --repo $env:GITHUB_REPOSITORY --clobber
+          gh release upload $tag "release-windows\PasswortGenerator-Setup-x64.exe.sigstore.json" "release-windows\PasswortGenerator-Setup-x64.exe" "release-windows\SHA256SUMS-windows.txt" --repo $env:GITHUB_REPOSITORY --clobber
           if ($LASTEXITCODE -ne 0) { throw 'GitHub Windows installer upload failed' }
           gh release view $tag --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
 

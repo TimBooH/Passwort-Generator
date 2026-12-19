@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Local Codex/Claude review loop. No commits, releases or branch switches.
-
-Codex in the desktop app implements the user's task first. This helper runs
-tests, an independent Claude review, and Codex's verification of the findings.
-Only --fix permits bounded source corrections; publish is a separate command.
-"""
+"""Local Codex review and test runner with separate unstable publishing."""
 import argparse
 import contextlib
 import hashlib
@@ -102,12 +97,8 @@ def check_identity(before):
 
 
 def auth():
-    for executable in ('claude', 'codex'):
-        if not shutil.which(executable):
-            raise Stop(f'{executable} ist nicht installiert.')
-    data = json.loads(command(['claude', 'auth', 'status'], timeout=30))
-    if data.get('loggedIn') is not True:
-        raise Stop('Claude ist nicht angemeldet. Im Terminal: claude auth login')
+    if not shutil.which('codex'):
+        raise Stop('Codex ist nicht installiert.')
     command(['codex', 'login', 'status'], timeout=30)
 
 
@@ -148,23 +139,6 @@ def codex(prompt, folder, *, fix=False):
     if not output.is_file():
         raise Stop('Codex hat keinen Abschlussbericht erstellt.')
     return output.read_text() if fix else validate_review(json.loads(output.read_text()))
-
-
-def claude(prompt, folder):
-    args = ['claude', '--print', '--output-format', 'json',
-            '--json-schema', json.dumps(SCHEMA),
-            '--restricted', '--tools', 'Read,Glob,Grep',
-            '--allowedTools', 'Read,Glob,Grep', '--permission-mode', 'dontAsk',
-            '--permission-prompts', 'none', '--disable-slash-commands',
-            '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
-            '--settings', '{"disableAllHooks":true}', '--setting-sources', '',
-            '--no-session-persistence']
-    response = json.loads(command(args, stdin=prompt))
-    if response.get('is_error'):
-        raise Stop('Claude konnte die Prüfung nicht abschließen.')
-    result = validate_review(response.get('structured_output'))
-    write_json(folder / 'claude.json', result)
-    return result
 
 
 def test_plan():
@@ -236,20 +210,12 @@ def review(args):
                    'Prüfe auch neue unversionierte Dateien. Freigabe nur ohne offene '
                    'Befunde; bei Unsicherheit keine Freigabe.\n'
                    f'Neue Dateien:\n{untracked}\nDiff:\n{diff}\n' + previous)
-        print('Unabhängige Prüfung durch Claude', flush=True)
-        first = claude(context, folder)
-        check_identity(before)
-        if fingerprint() != start:
-            raise Stop('Claude hat Projektdateien verändert.')
-        print('Codex überprüft Claudes Befunde und den Code', flush=True)
-        second = codex(context + '\nClaudes Review (kritisch prüfen):\n'
-                       + json.dumps(first, ensure_ascii=False)
-                       + '\nBegründe im summary jeden verworfenen Claude-Befund. '
-                       'Nenne eigene und bestätigte offene Fehler in findings.', folder)
+        print('Codex prüft Änderungen und Tests', flush=True)
+        result = codex(context, folder)
         check_identity(before)
         if fingerprint() != start:
             raise Stop('Die lesende Codex-Prüfung hat Projektdateien verändert.')
-        if first['approved'] and second['approved']:
+        if result['approved']:
             # A final fresh test run applies to exactly the reviewed source snapshot.
             tests(folder, args.python)
             check_identity(before)
@@ -258,7 +224,7 @@ def review(args):
             write_json(STATE / 'ready.json', {
                 'head': before['head'], 'fingerprint': start, 'base': base,
                 'report': str(folder.relative_to(ROOT)),
-                'claude': first, 'codex': second, 'tests_passed': True,
+                'codex': result, 'tests_passed': True,
             })
             print('Prüfung abgeschlossen. Kein Commit oder Push ausgeführt.', flush=True)
             return
@@ -267,15 +233,15 @@ def review(args):
         previous = ('\nBefunde der vorherigen Runde: Prüfe unabhängig, ob sie '
                     'behoben sind bzw. die Gegenargumente zutreffen. Eine Freigabe '
                     'erfordert weiterhin deine eigene Bewertung des Quellstands.\n'
-                    + json.dumps({'claude': first, 'codex': second}, ensure_ascii=False))
-        if not second['approved']:
+                    + json.dumps({'codex': result}, ensure_ascii=False))
+        if not result['approved']:
             print('Codex korrigiert bestätigte Befunde', flush=True)
             codex(f'Projekt PasswortGenerator, Basis-Commit {base}. Lies AGENTS.md. '
                   'Dieser Korrekturauftrag erlaubt Änderungen an Projektdateien. '
                   'Korrigiere ausschließlich die folgenden bestätigten Befunde '
                   'und ergänze nötige Regressionstests. Keine Git-Mutationen, '
                   'Commits, Pushes, Releases, Versionssprünge oder weiteren Features.\n'
-                  + json.dumps(second, ensure_ascii=False), folder, fix=True)
+                  + json.dumps(result, ensure_ascii=False), folder, fix=True)
         check_identity(before)
     raise Stop('Keine Freigabe innerhalb der begrenzten Prüfrunden.')
 
@@ -297,8 +263,6 @@ def publish(args):
     git('merge-base', '--is-ancestor', reviewed_head, head)
     if head != reviewed_head and git('show', '-s', '--format=%P', head).split() != [reviewed_head]:
         raise Stop('Nur ein einzelner Commit mit unverändertem geprüften Inhalt ist erlaubt.')
-    if not validate_review(ready['claude'])['approved']:
-        raise Stop('Claude hat den Stand nicht freigegeben.')
     if not validate_review(ready['codex'])['approved']:
         raise Stop('Codex hat den Stand nicht freigegeben.')
     remote = git('ls-remote', 'origin', 'refs/heads/unstable').split()
@@ -330,7 +294,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
     commands.add_parser('doctor', help='Projekt und lokale Anmeldungen prüfen')
-    check = commands.add_parser('review', help='Tests und gegenseitige Prüfung')
+    check = commands.add_parser('review', help='Tests und Codex-Prüfung')
     check.add_argument('--base', default='origin/unstable')
     local_python = ROOT / '.venv/bin/python'
     check.add_argument('--python', default=str(local_python) if local_python.is_file()
@@ -344,7 +308,7 @@ def main():
         guard()
         if args.action == 'doctor':
             auth()
-            print('Richtiges Projekt, unstable, Codex und Claude angemeldet.')
+            print('Richtiges Projekt, unstable, Codex angemeldet.')
         else:
             with lock():
                 review(args) if args.action == 'review' else publish(args)

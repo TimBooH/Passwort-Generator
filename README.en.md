@@ -28,8 +28,9 @@
 - **Passphrases:** 4–10 words using independent German or English offline word lists, separators and optional two-digit number.
 - **Ocean Glass default theme:** Bright blue/cyan navigation, separate **Options** and **Password length** glass panels, compact on/off switches and a full-width Generate button. The appearance is fixed: there is no theme picker or custom wallpaper setting. Bundled fonts and vector icons keep the interface consistent on Linux and Windows.
 - **Language:** Its own **Language** glass card in Settings; German/English still applies throughout the app and is saved.
-- **Updates:** Choose **Stable** or **Unstable** in-app. Test builds auto-update without downloading ZIP archives, installing separately from Stable; downloads are SHA-256 verified. Changelog and rollback remain available.
-- **Security:** entropy-based strength explanation, privacy mode on focus loss and optional clipboard clearing after 30, 60 or 120 seconds.
+- **Updates** · Starting with v0.26.0, the built-in updater requires SHA-256 and a Sigstore-signed manifest binding channel, version, file name, size and digest to the expected GitHub Actions workflow and branch. Older unsigned releases such as Stable v0.23.0 require separate installation. The local AppImage backup remains available.
+- **Security profiles** · Under Settings → Security profiles, Standard, High and Maximum suggest 20, 32 or 64 characters and hide revealed secrets after 10, 5 or 3 seconds. Results expire after 1, 5, 15 or 30 minutes. Masked history keeps up to 20 entries for 15 minutes each. History is optional on High and off on Maximum.
+- **Clipboard** · Choose 10, 15, 30, 60 or 120 seconds with a countdown. Existing settings are preserved. KDE and Windows receive privacy hints that other applications may ignore.
 - **Usability:** keyboard shortcuts (Ctrl+G, Ctrl+Shift+C, Ctrl+H, Ctrl+1–4), session history, guided tour and saved window geometry. Navigation: Password → Update → Settings → Info.
 
 Passwords are generated locally using Python `secrets`. They are not sent to a server or saved permanently.

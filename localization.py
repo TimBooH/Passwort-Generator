@@ -8,6 +8,18 @@ import re
 LANGUAGES = (('Deutsch', 'de'), ('English', 'en'))
 
 EN = {
+    'Sicherheitsprofile': 'Security profiles',
+    'Hoch': 'High',
+    'Maximal': 'Maximum',
+    '10 Sekunden': '10 seconds',
+    '15 Sekunden': '15 seconds',
+    'Zwischenablage': 'Clipboard',
+    'Ergebnis automatisch löschen nach': 'Automatically clear result after',
+    'Sitzungsverlauf aktivieren (15 Minuten je Eintrag)': 'Enable session history (15 minutes per entry)',
+    'Zeichen · Zwischenablage · Sichtbarkeit': 'Characters · Clipboard · Visibility',
+    'Übernehmen aktiviert das automatische Leeren und Verbergen. Ergebnis und deaktivierter Verlauf werden gelöscht.':
+        'Applying enables auto-clear and masking. The result is cleared and disabling history erases it.',
+    'Signatur fehlt oder ist ungültig. Installation blockiert.': 'Missing or invalid signature. Installation blocked.',
     'Kanalwechsel während des Downloads nicht möglich.': 'Cannot switch channels during a download.',
     'Stark. Sicher. Einzigartig.': 'Strong. Secure. Unique.',
     'Passwort generieren': 'Generate password',

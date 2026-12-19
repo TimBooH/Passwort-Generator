@@ -106,15 +106,12 @@ class ReviewBoundaryTests(unittest.TestCase):
                 mock.patch.object(team, 'command', side_effect=['deleted.py\0', '']):
             self.assertEqual(team.fingerprint(), team.fingerprint())
 
-    def test_read_only_claude_has_no_shell_write_or_mcp_tools(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(team, 'command',
-                return_value=json.dumps({'structured_output': APPROVED})) as call:
-            team.claude('review', Path(tmp))
-            args = call.call_args.args[0]
-            self.assertEqual(args[args.index('--tools') + 1], 'Read,Glob,Grep')
-            self.assertIn('--restricted', args)
-            self.assertIn('--strict-mcp-config', args)
-            self.assertNotIn('--dangerously-skip-permissions', args)
+    def test_only_codex_login_required(self):
+        with mock.patch.object(team.shutil, 'which', return_value='/bin/codex') as which, \
+                mock.patch.object(team, 'command') as call:
+            team.auth()
+            which.assert_called_once_with('codex')
+            call.assert_called_once_with(['codex', 'login', 'status'], timeout=30)
 
 
 class PublicationTests(unittest.TestCase):
@@ -126,7 +123,7 @@ class PublicationTests(unittest.TestCase):
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
         self.ready = {'head': 'a' * 40, 'fingerprint': 'snapshot', 'base': 'b' * 40,
-                      'tests_passed': True, 'claude': APPROVED, 'codex': APPROVED}
+                      'tests_passed': True, 'codex': APPROVED}
         team.write_json(self.state / 'ready.json', self.ready)
         self.args = argparse.Namespace(approved_head='a' * 40)
 
@@ -145,8 +142,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_changed_source_or_commit_never_pushes(self):
         for key, value in [('fingerprint', 'changed'),
-                           ('tests_passed', False), ('codex', REJECTED),
-                           ('claude', REJECTED)]:
+                           ('tests_passed', False), ('codex', REJECTED)]:
             team.write_json(self.state / 'ready.json', dict(self.ready, **{key: value}))
             with self.subTest(key=key), mock.patch.object(team, 'git', side_effect=self.git), \
                     mock.patch.object(team, 'fingerprint', return_value='snapshot'), \
@@ -211,7 +207,7 @@ class PublicationTests(unittest.TestCase):
 
 
 class LoopTests(unittest.TestCase):
-    def run_loop(self, claude_result, codex_result, *, fix=False, changed=False):
+    def run_loop(self, codex_result, *, fix=False, changed=False):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         state = Path(tmp.name)
@@ -224,47 +220,40 @@ class LoopTests(unittest.TestCase):
                 mock.patch.object(team, 'fingerprint', side_effect=(['one', 'two'] if changed else None),
                                   return_value='snapshot'), \
                 mock.patch.object(team, 'tests'), \
-                mock.patch.object(team, 'claude', return_value=claude_result) as reviewer, \
                 mock.patch.object(team, 'codex', return_value=codex_result) as verifier:
             try:
                 team.review(args)
             except team.Stop:
                 self.fix_prompts = [c.args[0] for c in verifier.call_args_list if c.kwargs.get('fix')]
-                return state, reviewer.call_count, verifier.call_count, False
-            return state, reviewer.call_count, verifier.call_count, True
+                return state, verifier.call_count, False
+            return state, verifier.call_count, True
 
     def test_unapproved_findings_stop_without_fix_permission(self):
-        state, first, second, success = self.run_loop(REJECTED, REJECTED)
+        state, calls, success = self.run_loop(REJECTED)
         self.assertFalse(success)
         self.assertFalse((state / 'ready.json').exists())
-        self.assertEqual((first, second), (1, 1))
-
-    def test_claude_rejection_cannot_be_overruled_for_publication(self):
-        state, first, second, success = self.run_loop(REJECTED, APPROVED)
-        self.assertFalse(success)
-        self.assertFalse((state / 'ready.json').exists())
-        self.assertEqual((first, second), (1, 1))
+        self.assertEqual(calls, 1)
 
     def test_fix_round_limit_stops_and_no_ready_file_exists(self):
-        state, first, second, success = self.run_loop(REJECTED, REJECTED, fix=True)
+        state, calls, success = self.run_loop(REJECTED, fix=True)
         self.assertFalse(success)
         self.assertFalse((state / 'ready.json').exists())
-        self.assertEqual((first, second), (2, 3))
+        self.assertEqual(calls, 3)
         self.assertEqual(len(self.fix_prompts), 1)
         self.assertIn('erlaubt Änderungen an Projektdateien', self.fix_prompts[0])
         self.assertIn('Keine Git-Mutationen', self.fix_prompts[0])
         self.assertNotIn('Ändere keine Dateien', self.fix_prompts[0])
 
     def test_changed_test_snapshot_stops_before_review(self):
-        state, first, second, success = self.run_loop(APPROVED, APPROVED, changed=True)
+        state, calls, success = self.run_loop(APPROVED, changed=True)
         self.assertFalse(success)
-        self.assertEqual((first, second), (0, 0))
+        self.assertEqual(calls, 0)
 
-    def test_both_reviews_and_tests_produce_ready_snapshot(self):
-        state, first, second, success = self.run_loop(APPROVED, APPROVED)
+    def test_codex_review_and_tests_produce_ready_snapshot(self):
+        state, calls, success = self.run_loop(APPROVED)
         self.assertTrue(success)
         self.assertTrue((state / 'ready.json').exists())
-        self.assertEqual((first, second), (1, 1))
+        self.assertEqual(calls, 1)
 
 
 if __name__ == '__main__':
