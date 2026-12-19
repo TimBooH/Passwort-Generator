@@ -1,6 +1,6 @@
 name: Unstable Preview - Linux & Windows
 
-# Preview packages are published via a Git tag, not another branch or Release.
+# Publish a rolling prerelease and maintain the legacy download tag.
 # Linux and Windows must both pass before publishing.
 on:
   push:
@@ -364,7 +364,7 @@ jobs:
           sed -i 's/\r$//' preview-assets/SHA256SUMS-unstable-windows.txt
           (cd preview-assets && sha256sum -c SHA256SUMS-unstable-linux.txt && sha256sum -c SHA256SUMS-unstable-windows.txt)
           title="PasswortGenerator Unstable $short"
-          body="$(printf '%s\n\n%s\n\n%s'             '**UNSTABLE / TESTVERSION** – Keine freigegebene Stable-Version.'             "Getesteter Commit: ${GITHUB_SHA}. Linux und Windows erfolgreich gebaut und SHA-256-geprüft."             'Stable v0.22.0 und der Branch main bleiben unverändert.')"
+          body="$(printf '%s\n\n%s\n\n%s'             '**UNSTABLE / TESTVERSION** – Keine freigegebene Stable-Version.'             "Getesteter Commit: ${GITHUB_SHA}. Linux und Windows erfolgreich gebaut und SHA-256-geprüft."             'Die aktuelle Stable-Version und der Branch main bleiben unverändert.')"
           if ! gh release view unstable --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create unstable --repo "$GITHUB_REPOSITORY"               --target "$GITHUB_SHA" --title "PasswortGenerator Unstable (initializing)"               --notes "Unstable release in Vorbereitung" --prerelease --latest=false
           fi
@@ -402,6 +402,11 @@ jobs:
             fi
             sleep 2
           done
+          # The branch and tag share a name. Only move the tag after checking both assets.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/unstable" --jq '.object.sha')" = "$GITHUB_SHA"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/unstable" \
+            -f sha="$GITHUB_SHA" -F force=true --silent
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/unstable" --jq '.object.sha')" = "$GITHUB_SHA"
           gh release edit unstable --repo "$GITHUB_REPOSITORY"             --title "$title" --notes "$body" --prerelease --latest=false
           # Old binaries are removed only after both tested new uploads
           # are checked and the release now points at the new build.
