@@ -63,6 +63,7 @@ assert 'Modern Minimal' in window.styleSheet()
 assert '#126DEC' in window.styleSheet()
 assert not window.findChildren(QScrollArea)
 assert window.generate_button.width() > 360
+assert abs(window.ocean_options_heading.y() - window.ocean_length_heading.y()) <= 2
 assert window.profile_selector.count() == 3
 window.increase.click()
 assert window.length.value() == 21 and window.length_slider.value() == 21

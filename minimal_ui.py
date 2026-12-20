@@ -110,7 +110,8 @@ def stylesheet(compact):
     }
     #panelTitle, #oceanPanelHeading {font-size: HEADpx; font-weight: 700;}
     #topNav {border-bottom: 1px solid #44494F;}
-    #oceanLengthPanel {border-left: 1px solid #484C53;}
+    QFrame#oceanLengthPanel {border: none; border-left: 1px solid #484C53;}
+    #oceanPanelHeading {padding-bottom: 5px;}
     #globalStatus, #lengthLimit, #clipboardClock {color: #BCC5D0; font-size: 14px;}
     QPushButton, QComboBox, QLineEdit, QSpinBox, QListWidget, QTextBrowser {
         background: #292D32; border: 1px solid #525861; border-radius: 5px;
