@@ -1,4 +1,4 @@
-"""Real offscreen GUI regression: Modern Minimal is the default.
+"""Real offscreen GUI regression: Midnight Glass is the default.
 
 This process uses isolated Qt settings so user preferences and Windows registry
 are not changed by the smoke test.
@@ -25,16 +25,16 @@ window.show()
 for _ in range(5):
     app.processEvents()
 
-assert DEFAULT_SCHEME == 'modern_minimal'
+assert DEFAULT_SCHEME == 'midnight_glass'
 assert not hasattr(window, 'scheme_combo')
 assert not hasattr(window, 'bg_combo')
 assert not hasattr(window, 'appearance_card')
 assert not hasattr(window, 'choose_background_button')
 assert not hasattr(window, 'image_mode_combo')
-assert 'qlineargradient' not in window.styleSheet()
+assert 'qradialgradient' in window.styleSheet()
 assert window.settings.value('color_scheme') is None
 assert window.settings.value('background_image_path') is None
-assert window.background_surface.objectName() == 'appRoot' and '#202226' in window.styleSheet()
+assert window.background_surface.objectName() == 'appRoot' and '#100F18' in window.styleSheet()
 assert window.background_surface.isVisible() and window.profile_selector.isVisible()
 assert not window.background_surface.findChildren(QScrollArea)
 assert window.glass_cards[0].objectName() == 'generator'
@@ -59,8 +59,8 @@ assert all(not b.icon().isNull() for b in window.nav_buttons + [window.info_nav_
 assert not window.copy_top_button.icon().isNull()
 assert not window.regenerate_button.icon().isNull()
 assert window.symbols.mapTo(window.ocean_options_panel, window.symbols.rect().topLeft()).y() > window.digits.mapTo(window.ocean_options_panel, window.digits.rect().topLeft()).y()
-assert 'Modern Minimal' in window.styleSheet()
-assert '#126DEC' in window.styleSheet()
+assert 'Midnight Glass' in window.styleSheet()
+assert '#AE82FA' in window.styleSheet()
 assert not window.findChildren(QScrollArea)
 assert window.generate_button.width() > 360
 assert abs(window.ocean_options_heading.y() - window.ocean_length_heading.y()) <= 2
@@ -105,8 +105,8 @@ window.settings.setValue('color_scheme', 'glass_light')
 window.settings.setValue('background_color', '#FFFFFF')
 window.settings.setValue('background_image_path', '/tmp/no-longer-allowed.png')
 window.apply_colors()
-assert window.background_surface.objectName() == 'appRoot' and '#202226' in window.styleSheet()
-assert 'qlineargradient' not in window.styleSheet()
+assert window.background_surface.objectName() == 'appRoot' and '#100F18' in window.styleSheet()
+assert 'qradialgradient' in window.styleSheet()
 window.settings.remove('color_scheme')
 window.settings.remove('background_color')
 window.settings.remove('background_image_path')
@@ -138,11 +138,11 @@ app.processEvents()
 
 # Preferences remain selected after a new window is created.
 again = PasswordWindow(auto_check=False)
-assert again.background_surface.objectName() == 'appRoot' and '#202226' in again.styleSheet()
+assert again.background_surface.objectName() == 'appRoot' and '#100F18' in again.styleSheet()
 assert not hasattr(again, 'scheme_combo')
 assert not hasattr(again, 'appearance_card')
 again.language_combo.setCurrentIndex(again.language_combo.findData('de'))
 app.processEvents()
 again.close()
 QSettings('TimBooH', 'PasswortGenerator').setValue('ui/language', 'de')
-print('Modern Minimal default, profiles, screenshot layout and bilingual pages OK')
+print('Midnight Glass default, profiles, screenshot layout and bilingual pages OK')

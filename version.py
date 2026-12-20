@@ -1,6 +1,6 @@
 """Release numbering: 99 development milestones, then 1.0.0 as full release.
 
-Version 0.27.0 introduces Modern Minimal, quick profile selection and a clipboard ring.
+Version 0.27.0 introduces Midnight Glass, quick profile selection and a clipboard ring.
 Version 0.26.0 adds privacy profiles, timed history and signed updates.
 Version 0.25.0 restores the v0.23.0 Stable interface and features, keeping
 verified update-channel, clipboard-on-exit and exact entropy corrections.

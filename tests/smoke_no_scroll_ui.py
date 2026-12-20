@@ -31,7 +31,7 @@ assert 35 <= window.generate_button.height() <= 60, (
     f'max={window.generate_button.maximumHeight()} '
     f'hint={window.generate_button.sizeHint().height()}'
 )
-assert window.background_surface.objectName() == 'appRoot' and '#202226' in window.styleSheet()
+assert window.background_surface.objectName() == 'appRoot' and '#100F18' in window.styleSheet()
 assert not hasattr(window, 'scheme_combo')
 assert window.generate_button.maximumWidth() > 1000
 assert window.ocean_options_panel.objectName() == 'oceanOptionPanel'

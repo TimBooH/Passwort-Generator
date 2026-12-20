@@ -48,10 +48,10 @@ assert not hasattr(window, 'scheme_combo')
 assert not hasattr(window, 'appearance_card')
 assert not hasattr(window, 'bg_combo')
 assert not hasattr(window, 'choose_background_button')
-assert 'qlineargradient' not in window.styleSheet()
-assert window.background_surface.objectName() == 'appRoot' and '#202226' in window.styleSheet()
+assert 'qradialgradient' in window.styleSheet()
+assert window.background_surface.objectName() == 'appRoot' and '#100F18' in window.styleSheet()
 assert all(c.header is not None for c in window.glass_cards + window.secondary_cards)
-assert 'Modern Minimal' in window.styleSheet()
+assert 'Midnight Glass' in window.styleSheet()
 assert window.info_nav_button.isVisible()
 
 # The concise Info page is inline, with scalable illustrated help in the same tab.

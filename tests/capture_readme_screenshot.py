@@ -28,10 +28,10 @@ window.show()
 window.tabs.setCurrentIndex(0)
 
 # Genuine Qt app capture with the sole fixed reference design.
-assert window.background_surface.objectName() == 'appRoot' and '#202226' in window.styleSheet()
+assert window.background_surface.objectName() == 'appRoot' and '#100F18' in window.styleSheet()
 assert not hasattr(window, 'appearance_card')
 assert not hasattr(window, 'scheme_combo')
-assert 'qlineargradient' not in window.styleSheet()
+assert 'qradialgradient' in window.styleSheet()
 
 # Generate a one-use demonstration password through the application itself.
 # Keep the sample masked and render the running clipboard timer.

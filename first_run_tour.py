@@ -62,12 +62,12 @@ class FirstRunTour(QWidget):
         self.next_button.clicked.connect(self.next_step)
         self.setStyleSheet('''
             QPushButton {
-                background: #282B31; color: #F4FAFF;
-                border: 1px solid #626974; border-radius: 9px;
+                background: #211C30; color: #F4FAFF;
+                border: 1px solid #786B91; border-radius: 9px;
                 font-weight: bold; padding: 4px 9px; min-height: 23px;
             }
-            QPushButton:hover { background: #393D45; }
-            QPushButton#tourNext { background: #126DEC; }
+            QPushButton:hover { background: #423454; }
+            QPushButton#tourNext { background: #6840AE; }
         ''')
         self.setGeometry(window.rect())
         self.show()
@@ -224,14 +224,14 @@ class FirstRunTour(QWidget):
             max(0, w - focus.right() - 1), focus.height()
         ), shadow)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor('#469EFF'), 3))
+        painter.setPen(QPen(QColor('#BD92FF'), 3))
         painter.drawRoundedRect(QRectF(focus), 8, 8)
         card = self._card_rect()
-        painter.setPen(QPen(QColor('#469EFF'), 2))
+        painter.setPen(QPen(QColor('#BD92FF'), 2))
         painter.setBrush(QColor(10, 25, 45, 247))
         painter.drawRoundedRect(QRectF(card), 13, 13)
         _page, _name, title, description = TOUR_STEPS[self.step_index]
-        painter.setPen(QColor('#87E2FF'))
+        painter.setPen(QColor('#DDC9FF'))
         painter.setFont(QFont('Sans Serif', 10, QFont.Weight.Bold))
         painter.drawText(
             QRect(card.x() + 16, card.y() + 11, card.width() - 32, 23),
@@ -253,9 +253,9 @@ class FirstRunTour(QWidget):
         distance = max(1.0, (vx * vx + vy * vy) ** .5)
         ux, uy = vx / distance, vy / distance
         stem = QPointF(tip.x() - ux * 14, tip.y() - uy * 14)
-        painter.setPen(QPen(QColor('#56ADFF'), 3))
+        painter.setPen(QPen(QColor('#BEA0FF'), 3))
         painter.drawLine(start, stem)
-        painter.setBrush(QColor('#56ADFF'))
+        painter.setBrush(QColor('#BEA0FF'))
         painter.drawPolygon(QPolygonF([
             tip,
             QPointF(stem.x() - uy * 7, stem.y() + ux * 7),

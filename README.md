@@ -2,7 +2,7 @@
 
 **Sprache / Language:** **Deutsch** | [English](README.en.md)
 
-**Sichere Passwörter und Passphrasen für Windows und Linux – im Design „Modern Minimal“.**
+**Sichere Passwörter und Passphrasen für Windows und Linux – im Design „Midnight Glass“.**
 
 [![Release](https://img.shields.io/github/v/release/TimBooH/Passwort-Generator?label=Version)](https://github.com/TimBooH/Passwort-Generator/releases/latest)
 [![Linux](https://img.shields.io/github/actions/workflow/status/TimBooH/Passwort-Generator/build-and-release.yml?label=Linux)](https://github.com/TimBooH/Passwort-Generator/actions/workflows/build-and-release.yml)
@@ -20,13 +20,13 @@
 
 ![Original-Screenshot des PasswortGenerators unter Linux mit Glass-Design](assets/screenshots/passwort-generator-live.png)
 
-*Die Abbildung zeigt eine frühere Version. Der Testbuild v0.27.0 verwendet Modern Minimal.*
+*Die Abbildung zeigt eine frühere Version. Der Testbuild v0.27.0 verwendet Midnight Glass.*
 
 ## Funktionen
 
 - **Passwörter:** 8–128 Zeichen, Profile und erweiterte Regeln für Mindestzahlen, Sonderzeichen und ausgeschlossene Zeichen.
 - **Passphrasen:** 4–10 Wörter, deutsche oder englische Wortlisten unabhängig von der Programmsprache, Trennzeichen und optionale zweistellige Zufallszahl.
-- **Modern Minimal** · Anthrazitfarbene Oberfläche mit blauen Schaltern, segmentierter Stärkeanzeige und Countdown-Ring.
+- **Midnight Glass** · Schwarz-violette Glasoberfläche mit violetten Schaltern, segmentierter Stärkeanzeige und Countdown-Ring.
 - **Sprache:** Eigene Glaskachel **„Sprache“** in den Einstellungen; Deutsch/Englisch gilt weiterhin für das ganze Programm und wird gespeichert.
 - **Updates** · Ab v0.26.0 prüft der integrierte Updater SHA-256 und ein mit Sigstore signiertes Manifest für Kanal, Version, Dateiname, Größe und Prüfsumme. Nur der zugehörige GitHub-Actions-Workflow auf dem richtigen Branch wird akzeptiert. Ältere unsignierte Releases wie Stable v0.23.0 müssen separat installiert werden. Die lokale AppImage-Sicherung bleibt erhalten.
 - **Sicherheitsprofile** · Öffne Einstellungen → Sicherheitsprofile. Standard, Hoch und Maximal setzen 20, 32 oder 64 Zeichen und verbergen den Inhalt nach 10, 5 oder 3 Sekunden. Die Ergebnisanzeige wird nach 1, 5, 15 oder 30 Minuten geleert. Der verdeckte Sitzungsverlauf behält höchstens 20 Einträge für jeweils 15 Minuten. Bei Hoch ist er optional, bei Maximal aus.

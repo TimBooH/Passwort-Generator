@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 
 COLOR_SCHEMES = (
-    ('modern_minimal', 'Modern Minimal', '#202226', '#F2F4F9'),
+    ('midnight_glass', 'Midnight Glass', '#100F18', '#F7F5FF'),
     ('ocean_glass', 'Ocean Glass', '#091D3D', '#F7FBFF'),
     ('neon_blue', 'Neon Blue', '#071322', '#FFFFFF'),
     ('glass', 'Glass (durchsichtig)', '#142638', '#F6FAFF'),
@@ -19,7 +19,7 @@ COLOR_SCHEMES = (
     ('custom', 'Eigene Farben', None, None),
 )
 SCHEME_MAP = {key: (label, bg, fg) for key, label, bg, fg in COLOR_SCHEMES}
-DEFAULT_SCHEME = 'modern_minimal'
+DEFAULT_SCHEME = 'midnight_glass'
 
 
 def _as_color(value):
