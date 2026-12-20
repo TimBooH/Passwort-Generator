@@ -147,6 +147,8 @@ def stylesheet(compact):
     QPushButton#generatePasswordButton:pressed, QPushButton#primaryButton:pressed {background:#1359B6;}
     QPushButton:focus, QComboBox:focus, QSpinBox:focus, QLineEdit:focus {border:1px solid #8FCBFF;}
     QSpinBox#lengthNumber {font-size:HEADpx; font-weight:700; padding:2px;}
+    QSpinBox#lengthNumber::up-button, QSpinBox#lengthNumber::down-button {width:0; height:0;}
+    QSpinBox#lengthNumber QLineEdit {border:none; padding:0; background:transparent; font-size:HEADpx;}
     QSlider::groove:horizontal {height:5px; background:#646A72; border-radius:2px;}
     QSlider::sub-page:horizontal {background:#238BFF; border-radius:2px;}
     QSlider::handle:horizontal {background:#FFFFFF; border:2px solid #238BFF;
