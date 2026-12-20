@@ -52,11 +52,11 @@ class Privacy:
         self.result_timer.timeout.connect(self.clear_result)
         self.expiry_timer.timeout.connect(self.expire_history)
         self.countdown_timer = QTimer(self)
-        self.countdown_timer.setInterval(250)
+        self.countdown_timer.setInterval(100)
         self.countdown_timer.timeout.connect(self.refresh_countdown)
         QApplication.clipboard().dataChanged.connect(self.clipboard_changed)
 
-    def privacy_settings(self):
+    def privacy_settings(self, checked=False, *, initial=None):
         tr = self._t
         dialog = QDialog(self)
         dialog.setWindowTitle(tr('Sicherheitsprofile'))
@@ -64,7 +64,7 @@ class Privacy:
         profiles = QComboBox()
         for key, name in zip(PROFILES, ('Standard', 'Hoch', 'Maximal')):
             profiles.addItem(tr(name), key)
-        profiles.setCurrentIndex(profiles.findData(self.profile))
+        profiles.setCurrentIndex(profiles.findData(initial or self.profile))
         box.addWidget(profiles)
         summary = QLabel()
         box.addWidget(summary)
@@ -90,8 +90,9 @@ class Privacy:
             minutes.setCurrentIndex(minutes.findData(duration))
 
         preview()
-        remember.setChecked(self.history_enabled)
-        minutes.setCurrentIndex(minutes.findData(self._result_minutes))
+        if initial is None:
+            remember.setChecked(self.history_enabled)
+            minutes.setCurrentIndex(minutes.findData(self._result_minutes))
         profiles.currentIndexChanged.connect(preview)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
                                    QDialogButtonBox.StandardButton.Cancel)
@@ -105,6 +106,7 @@ class Privacy:
     def apply_security(self, profile, history, minutes):
         length, seconds, _, _, _ = PROFILES[profile]
         self.profile = profile
+        self.profile_selector.setCurrentIndex(self.profile_selector.findData(profile))
         self.history_enabled = history and profile != 'maximum'
         self._result_minutes = minutes
         self.settings.setValue('security/profile', profile)
@@ -177,9 +179,13 @@ class Privacy:
     def refresh_countdown(self):
         remaining = self.clipboard_timer.remainingTime()
         if remaining < 0 or not self._clipboard_secret:
-            self.countdown.clear()
+            for clock in (self.countdown, self.other_clock):
+                clock.clear()
+                clock.set_remaining(0, 1)
             self.countdown_timer.stop()
         else:
-            self.countdown.setText(self._t('Zwischenablage') + f' · {math.ceil(remaining/1000)} s')
+            for clock in (self.countdown, self.other_clock):
+                clock.setText(self._t('Zwischenablage') + f' · {math.ceil(remaining/1000)} s')
+                clock.set_remaining(remaining, self.clipboard_timer.interval())
             if not self.countdown_timer.isActive():
                 self.countdown_timer.start()

@@ -8,6 +8,10 @@ import re
 LANGUAGES = (('Deutsch', 'de'), ('English', 'en'))
 
 EN = {
+    'Vorlage': 'Preset',
+    'Sicherheitsprofil': 'Security profile',
+    'Kürzer': 'Shorter',
+    'Länger': 'Longer',
     'Sicherheitsprofile': 'Security profiles',
     'Hoch': 'High',
     'Maximal': 'Maximum',

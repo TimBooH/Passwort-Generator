@@ -37,10 +37,10 @@ assert window.language_card.header.text() == 'LANGUAGE'
 assert window.nav_buttons[0].text().endswith('Password')
 assert window.nav_buttons[1].text().endswith('Settings')
 assert window.check_button.text() == '↻ Check for updates'
-assert window.background_surface._ocean_enabled
+assert window.background_surface.objectName() == 'appRoot' and '#202226' in window.styleSheet()
 assert not hasattr(window, 'scheme_combo')
 assert 'Development' in window.info_version.text()
-assert not window.background_surface.has_background_image()
+assert 'qlineargradient' not in window.styleSheet()
 assert window.info_help_card.header.text() == 'GUIDE & HELP'
 # Changelog local loading and failure texts also obey the one global setting.
 window._set_changelog_ui('Keine veröffentlichten Versionen gefunden.')

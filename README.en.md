@@ -1,6 +1,6 @@
 # PasswortGenerator
 
-**Secure passwords and passphrases for Windows and Linux, with one consistent Ocean Glass interface.**
+**Secure passwords and passphrases for Windows and Linux, with one consistent Modern Minimal interface.**
 
 **Language / Sprache:** [Deutsch](README.md) | **English**
 
@@ -20,13 +20,13 @@
 
 ![Original screenshot of PasswortGenerator running on Linux in Glass theme](assets/screenshots/passwort-generator-live.png)
 
-*Real screenshot of the running Linux Qt/PySide6 application in the new Ocean Glass default theme. The displayed password was generated exclusively for this preview.*
+*The screenshot shows an earlier version. Preview v0.27.0 uses Modern Minimal.*
 
 ## Features
 
 - **Passwords:** 8–128 characters, profiles and advanced minimum digit/symbol and excluded-character rules.
 - **Passphrases:** 4–10 words using independent German or English offline word lists, separators and optional two-digit number.
-- **Ocean Glass default theme:** Bright blue/cyan navigation, separate **Options** and **Password length** glass panels, compact on/off switches and a full-width Generate button. The appearance is fixed: there is no theme picker or custom wallpaper setting. Bundled fonts and vector icons keep the interface consistent on Linux and Windows.
+- **Modern Minimal** · Charcoal surfaces, blue switches, segmented strength meter and clipboard countdown ring.
 - **Language:** Its own **Language** glass card in Settings; German/English still applies throughout the app and is saved.
 - **Updates** · Starting with v0.26.0, the built-in updater requires SHA-256 and a Sigstore-signed manifest binding channel, version, file name, size and digest to the expected GitHub Actions workflow and branch. Older unsigned releases such as Stable v0.23.0 require separate installation. The local AppImage backup remains available.
 - **Security profiles** · Under Settings → Security profiles, Standard, High and Maximum suggest 20, 32 or 64 characters and hide revealed secrets after 10, 5 or 3 seconds. Results expire after 1, 5, 15 or 30 minutes. Masked history keeps up to 20 entries for 15 minutes each. History is optional on High and off on Maximum.

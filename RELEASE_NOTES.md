@@ -1,15 +1,17 @@
-# PasswortGenerator v0.26.0 – Privatsphäre und signierte Updates
+# PasswortGenerator v0.27.0 – Modern Minimal
 
 ## Deutsch
 
-- Sicherheit in den Einstellungen über die Profile Standard, Hoch und Maximal anpassen. Die Passwortlängen sind Vorgaben und können geändert werden.
-- Die Zwischenablage zeigt einen Countdown. Hinweise für KDE und Windows sollen verhindern, dass kopierte Passwörter im Verlauf landen. Andere Programme können diese Hinweise ignorieren.
-- Bis zu 20 Einträge bleiben einzeln verdeckt und verfallen nach jeweils 15 Minuten. Maximal deaktiviert den Verlauf. Auch das Ergebnis wird automatisch entfernt.
-- Der integrierte Updater prüft ab dieser Version Sigstore-Signaturen und SHA-256. Ältere unsignierte Downloads einschließlich Stable v0.23.0 können damit nicht installiert werden. Für den Wechsel zur bisherigen Stable-Version die offizielle GitHub-Veröffentlichung verwenden.
+- Anthrazit, blaue Akzente und flache Bedienelemente auf allen vier Seiten.
+- Passwort direkt am Ergebnis anzeigen und kopieren. Fünf Segmente zeigen die Stärke zusammen mit der bisherigen Textbewertung.
+- Länge per Plus, Minus, Zahl oder Schieberegler ändern. Das Sicherheitsprofil lässt sich direkt neben den Optionen wählen. Erst die Bestätigung übernimmt die Änderung.
+- Ein Ring zeigt zusammen mit dem Sekundenwert die verbleibende Zeit der automatischen Zwischenablage-Löschung.
+- Passwortvorlagen, Passphrasen, erweiterte Regeln, Sitzungsverlauf und die Signaturprüfung für Updates bleiben erhalten.
 
 ## English
 
-- Choose Standard, High or Maximum in Settings. The suggested password lengths remain adjustable.
-- Clipboard countdown and privacy hints for KDE and Windows. Other clipboard managers may ignore these hints.
-- Up to 20 masked session entries expire individually after 15 minutes. Maximum disables history. Results expire automatically.
-- This updater requires a valid Sigstore signature and SHA-256. Older unsigned downloads including Stable v0.23.0 require manual installation from the official GitHub release.
+- Flat charcoal surfaces and blue accents across all four pages.
+- Reveal or copy the result in place. Five segments complement the existing strength label.
+- Adjust length using the step buttons, numeric input or slider. Choose a security profile on the main page and confirm before applying it.
+- A countdown ring and seconds show when the clipboard will clear.
+- Password presets, passphrases, advanced rules, session history and signed update verification remain available.

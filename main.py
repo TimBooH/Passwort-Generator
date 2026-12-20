@@ -23,11 +23,9 @@ from privacy import Privacy, PROFILES, SecretOutput
 from localization import LANGUAGES, translate
 from password_presets import PRESETS, FIELDS, decode_profile, encode_profile, validate_profile
 from diagnostics import CrashReporter
-from glass_ui import GlassBackground, GlossyGlassCard, build_glass_stylesheet
-from neon_style import neon_stylesheet
-from ocean_art import icon_pixmap, vector_icon
+from minimal_ui import Panel, StrengthMeter, OptionSwitch, ClipboardClock, stylesheet
+from ocean_art import vector_icon
 from ocean_fonts import reference_font
-from theme_colors import DEFAULT_SCHEME, preset_colors
 from release_history import normalized_releases
 from release_notes_i18n import release_changelog
 from updater import (install_staged_appimage, restart_updated_app,
@@ -72,10 +70,7 @@ def persist_installed_update_channel(channel):
         raise OSError('Update-Kanal konnte nicht dauerhaft gespeichert werden.')
 
 
-# Ocean Glass is the only selectable appearance in this experimental build.
-# Legacy saved theme/wallpaper settings are discarded at startup.
-FIXED_BG, FIXED_FG = preset_colors(DEFAULT_SCHEME)
-FIXED_ACCENT = '#3EBCF7'
+
 
 
 def contrast_color(hex_color):
@@ -170,7 +165,7 @@ class PasswordWindow(QMainWindow, Privacy):
         self._history = []  # Session-only, never persisted to QSettings or disk.
 
         channel_badge = ' [UNSTABLE]' if CHANNEL == 'unstable' else ''
-        self.setWindowTitle(f'Passwort-Generator v{APP_VERSION}{channel_badge}')
+        self.setWindowTitle(f'PasswortGenerator   ·   v{APP_VERSION}{channel_badge}')
         # Widescreen proportions as in the reference; saved geometry still wins.
         self.resize(1120, 790)
         if os.name == 'nt':
@@ -182,7 +177,7 @@ class PasswordWindow(QMainWindow, Privacy):
 
         # A native central widget – no scroll area and no hidden scrollbars.
         # Long release histories are navigated in short pages below.
-        root = GlassBackground()
+        root = QFrame()
         root.setObjectName('appRoot')
         self.background_surface = root
         self.setCentralWidget(root)
@@ -200,36 +195,9 @@ class PasswordWindow(QMainWindow, Privacy):
         content_layout.setContentsMargins(18, 12, 18, 9)
         self.glass_cards = []
         self.secondary_cards = []
-        self._compact_options = None
         self._applied_palette = None
         self._restoring = False
-        self._ocean_presentation_state = None
-
-        # Header: compact branding, with four navigation actions at top right.
-        header = QHBoxLayout()
-        header.setSpacing(12)
-        lock = QLabel()
-        lock.setPixmap(icon_pixmap('key', 30, '#39DEFF'))
-        self.brand_icon = lock
-        lock.setObjectName('brandLock')
-        lock.setFixedSize(53, 53)
-        lock.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        header.addWidget(lock)
-        heading = QVBoxLayout()
-        heading.setSpacing(3)
-        brand = QLabel('Passwort-Generator')
-        self.brand_title = brand
-        brand.setObjectName('brandTitle')
-        brand.setWordWrap(True)
-        heading.addWidget(brand)
-        subtitle = QLabel('Stark. Sicher. Einzigartig.')
-        self.brand_subtitle = subtitle
-        subtitle.setObjectName('brandSubtitle')
-        heading.addWidget(subtitle)
-        header.addLayout(heading, 1)
-        content_layout.addLayout(header)
-
-        # A separate right-aligned row remains readable at narrow widths.
+        # The native title bar already identifies the app.
         self.nav_container = QFrame(content)
         self.nav_container.setObjectName('topNav')
         nav_layout = QHBoxLayout(self.nav_container)
@@ -285,41 +253,20 @@ class PasswordWindow(QMainWindow, Privacy):
         layout.setSpacing(4)
         layout.setContentsMargins(2, 4, 2, 3)
 
-        group = GlossyGlassCard('PASSWORT ERSTELLEN')
+        group = Panel('PASSWORT ERSTELLEN')
         group.header.hide()  # The reference uses its own prominent mode toggle.
-        group.highlight.hide()
+        group.setObjectName('generator')
         self.glass_cards.append(group)
         group.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         group_layout = group.body
         self.password_group_layout = group_layout
         group_layout.setSpacing(9)
-        group.layout().setContentsMargins(19, 14, 19, 14)
-        group.layout().setSpacing(3)
+        group.layout().setContentsMargins(0, 0, 0, 0)
 
+        self.mode_layout = QHBoxLayout()
         mode_row = QHBoxLayout()
-        mode_row.setSpacing(14)
-        self.ocean_hero_icon = QLabel()
-        self.ocean_hero_icon.setPixmap(icon_pixmap('key', 37))
-        self.ocean_hero_icon.setObjectName('oceanHeroIcon')
-        self.ocean_hero_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.ocean_hero_icon.setFixedSize(58, 58)
-        mode_row.addWidget(self.ocean_hero_icon)
-        self.ocean_hero_icon.hide()
-        # The real screenshot-inspired header shares a row with the mode
-        # selector; hiding it in compact windows keeps all controls visible.
-        self.ocean_heading = QWidget()
-        ocean_heading_layout = QVBoxLayout(self.ocean_heading)
-        ocean_heading_layout.setContentsMargins(0, 0, 0, 0)
-        ocean_heading_layout.setSpacing(1)
-        self.ocean_page_title = QLabel('PASSWORT ERSTELLEN')
-        self.ocean_page_title.setMinimumHeight(28)
-        self.ocean_page_title.setObjectName('oceanPageTitle')
-        self.ocean_page_subtitle = QLabel('Erstelle sichere und zufällige Passwörter oder Passphrasen.')
-        self.ocean_page_subtitle.setObjectName('oceanPageSubtitle')
-        self.ocean_page_subtitle.setWordWrap(True)
-        ocean_heading_layout.addWidget(self.ocean_page_title)
-        ocean_heading_layout.addWidget(self.ocean_page_subtitle)
-        mode_row.addWidget(self.ocean_heading, 1)
+        self.mode_layout.addLayout(mode_row)
+        mode_row.setSpacing(6)
         self.mode_group = QButtonGroup(self)
         self.mode_group.setExclusive(True)
         self.password_mode_button = QPushButton('Passwort')
@@ -336,15 +283,12 @@ class PasswordWindow(QMainWindow, Privacy):
         self.password_mode_button.setChecked(True)
         self.password_mode_button.clicked.connect(lambda: self.switch_mode(False))
         self.passphrase_mode_button.clicked.connect(lambda: self.switch_mode(True))
-        group_layout.addLayout(mode_row)
-        self.ocean_heading.setVisible(False)
-
-        self.ocean_output_caption = QLabel('Generiertes Passwort')
-        self.ocean_output_caption.setObjectName('oceanOutputCaption')
-        group_layout.addWidget(self.ocean_output_caption)
-        self.ocean_output_caption.hide()
-
-        password_row = QHBoxLayout()
+        group_layout.addLayout(self.mode_layout)
+        mode_row.addStretch(1)
+        result = QFrame()
+        result.setObjectName('resultFrame')
+        password_row = QHBoxLayout(result)
+        password_row.setContentsMargins(7, 5, 7, 5)
         password_row.setSpacing(7)
         self.output = SecretOutput()
         self.output.setObjectName('passwordOutput')
@@ -352,7 +296,7 @@ class PasswordWindow(QMainWindow, Privacy):
         self.output.setEchoMode(QLineEdit.EchoMode.Password)
         self._set_placeholder(self.output, 'Generiertes Passwort')
         self.output.setMinimumHeight(43)
-        self.output.setFont(QFont('Monospace', 12))
+        self.output.setFont(QFont('DejaVu Sans Mono', 12))
         password_row.addWidget(self.output, 1)
         copy_top = QPushButton()
         copy_top.setIcon(vector_icon('copy', 32))
@@ -364,25 +308,15 @@ class PasswordWindow(QMainWindow, Privacy):
         copy_top.setMinimumSize(41, 43)
         copy_top.clicked.connect(self.copy)
         password_row.addWidget(copy_top)
-        regenerate = QPushButton()
-        regenerate.setIcon(vector_icon('update', 32))
-        regenerate.setIconSize(QSize(29, 29))
-        regenerate.setAccessibleName('Neues Passwort erzeugen')
-        self.regenerate_button = regenerate
-        regenerate.setObjectName('squareAction')
-        regenerate.setToolTip('Neues Passwort erzeugen')
-        regenerate.setMinimumSize(41, 43)
-        regenerate.clicked.connect(self.generate)
-        password_row.addWidget(regenerate)
-        group_layout.addLayout(password_row)
+        group_layout.addWidget(result)
 
         strength_row = QHBoxLayout()
         self.strength_label = QLabel('🛡  Stärke: --')
         self.strength_label.setObjectName('strengthCaption')
         strength_row.addWidget(self.strength_label)
-        strength_row.addStretch()
+
         group_layout.addLayout(strength_row)
-        self.strength_bar = QProgressBar()
+        self.strength_bar = StrengthMeter()
         self.strength_bar.setObjectName('strengthBar')
         self.strength_bar.setRange(0, 100)
         self.strength_bar.setValue(0)
@@ -392,20 +326,12 @@ class PasswordWindow(QMainWindow, Privacy):
         self.analysis_button.setObjectName('analysisButton')
         self.analysis_button.setToolTip('Geschätzte Entropie und Sicherheitsbewertung anzeigen')
         self.analysis_button.clicked.connect(self.show_security_analysis)
-        strength_row.addWidget(self.analysis_button)
-        self.ocean_strength_caption = QLabel('Passwort-Stärke')
-        self.ocean_strength_caption.setObjectName('oceanStrengthCaption')
         self.ocean_strength_value = QLabel('--')
-        self.ocean_strength_value.setObjectName('oceanStrengthValue')
-        strength_row.insertWidget(0, self.ocean_strength_caption)
-        strength_row.insertWidget(3, self.ocean_strength_value)
-        strength_row.insertWidget(2, self.strength_bar, 1)
-        for i in range(strength_row.count() - 1, -1, -1):
-            if strength_row.itemAt(i).spacerItem() is not None:
-                strength_row.takeAt(i)
-        self.ocean_strength_caption.hide()
-        self.ocean_strength_value.hide()
-        group_layout.addSpacing(2)
+        strength_row.addWidget(self.strength_bar, 1)
+        strength_row.addWidget(self.ocean_strength_value)
+        self.strength_label.hide()
+        self.strength_bar.setFixedHeight(28)
+
 
         # Build the real options and length panels in their final parents.
         # Never remove/reparent already-owned QLayouts: native Qt needs
@@ -417,7 +343,7 @@ class PasswordWindow(QMainWindow, Privacy):
         sections_row.setSpacing(12)
         self.ocean_options_panel = QFrame(self.ocean_sections)
         self.ocean_options_panel.setObjectName('oceanOptionPanel')
-        self.ocean_options_panel.setMinimumWidth(250)
+        self.ocean_options_panel.setMinimumWidth(215)
         options_col = QVBoxLayout(self.ocean_options_panel)
         self.ocean_options_layout = options_col
         options_col.setContentsMargins(18, 12, 18, 12)
@@ -425,13 +351,13 @@ class PasswordWindow(QMainWindow, Privacy):
         self.ocean_options_heading = QLabel('Optionen')
         self.ocean_options_heading.setObjectName('oceanPanelHeading')
         options_col.addWidget(self.ocean_options_heading)
-        self.ocean_preset_box = QWidget(self.ocean_options_panel)
+        self.ocean_preset_box = QWidget()
         preset_box_layout = QVBoxLayout(self.ocean_preset_box)
         preset_box_layout.setContentsMargins(0, 0, 0, 0)
 
         self.ocean_length_panel = QFrame(self.ocean_sections)
         self.ocean_length_panel.setObjectName('oceanLengthPanel')
-        self.ocean_length_panel.setMinimumWidth(150)
+        self.ocean_length_panel.setMinimumWidth(210)
         length_col = QVBoxLayout(self.ocean_length_panel)
         length_col.setContentsMargins(18, 15, 18, 14)
         length_col.setSpacing(11)
@@ -453,7 +379,22 @@ class PasswordWindow(QMainWindow, Privacy):
         self.length.setFixedWidth(78)
         self.length.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.length.setAccessibleName('Länge des Passworts')
+        self.length.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+        self.length.setObjectName('lengthNumber')
+        self.decrease = QPushButton('−')
+        self.increase = QPushButton('+')
+        length_row.addStretch()
+        for button, step, name in ((self.decrease, self.length.stepDown, 'Kürzer'),
+                                   (self.increase, self.length.stepUp, 'Länger')):
+            button.setFixedSize(44, 38)
+            button.setAccessibleName(name)
+            button.setAutoRepeat(True)
+            button.clicked.connect(step)
+        self.length.setFixedHeight(38)
+        length_row.addWidget(self.decrease)
         length_row.addWidget(self.length)
+        length_row.addWidget(self.increase)
+        length_row.addStretch()
         length_col.addLayout(length_row)
         self.length_slider = QSlider(Qt.Orientation.Horizontal)
         self.length_slider.setObjectName('oceanLengthSlider')
@@ -464,7 +405,7 @@ class PasswordWindow(QMainWindow, Privacy):
         self.length.valueChanged.connect(self.length_slider.setValue)
         self.length_slider.valueChanged.connect(self.length.setValue)
         self.length.valueChanged.connect(lambda value: self.length_value.setText(str(value)))
-        length_row.addWidget(self.length_slider, 1)
+        length_col.addWidget(self.length_slider)
         self.ocean_length_range = QWidget(self.ocean_length_panel)
         range_layout = QHBoxLayout(self.ocean_length_range)
         range_layout.setContentsMargins(2, 0, 2, 0)
@@ -475,12 +416,22 @@ class PasswordWindow(QMainWindow, Privacy):
         range_layout.addWidget(self.ocean_max_label)
         length_col.addWidget(self.ocean_length_range)
         length_col.addStretch(1)
+        profile_row = QHBoxLayout()
+        self.profile_layout = profile_row
+        self.profile_label = QLabel('Sicherheitsprofil')
+        profile_row.addWidget(self.profile_label)
+        self.profile_selector = QComboBox()
+        self.profile_selector.setAccessibleName('Sicherheitsprofil')
+        for label, key in zip(('Standard', 'Hoch', 'Maximal'), PROFILES):
+            self.profile_selector.addItem(label, key)
+        profile_row.addWidget(self.profile_selector, 1)
+        length_col.addLayout(profile_row)
 
         # Compact password profiles: settings only, never generated secrets.
         preset_row = QHBoxLayout()
         preset_row.setSpacing(5)
-        preset_title = QLabel('Profil:')
-        preset_row.addWidget(preset_title)
+        self.preset_title = QLabel('Vorlage')
+        preset_row.addWidget(self.preset_title)
         self.preset_combo = QComboBox()
         self.preset_combo.setObjectName('passwordPresetCombo')
         for label, key in (('Standard', 'standard'),
@@ -507,11 +458,11 @@ class PasswordWindow(QMainWindow, Privacy):
         check_layout.setContentsMargins(0, 0, 0, 0)
         check_layout.setHorizontalSpacing(9)
         check_layout.setVerticalSpacing(1)
-        self.upper = QCheckBox('Großbuchstaben (A–Z)')
-        self.lower = QCheckBox('Kleinbuchstaben (a–z)')
-        self.digits = QCheckBox('Zahlen (0–9)')
-        self.symbols = QCheckBox('Sonderzeichen')
-        self.exclude = QCheckBox('Ähnliche Zeichen vermeiden')
+        self.upper = OptionSwitch('Großbuchstaben (A–Z)')
+        self.lower = OptionSwitch('Kleinbuchstaben (a–z)')
+        self.digits = OptionSwitch('Zahlen (0–9)')
+        self.symbols = OptionSwitch('Sonderzeichen')
+        self.exclude = OptionSwitch('Ähnliche Zeichen vermeiden')
         self.exclude.setToolTip('I, l, 1, O und 0 ausschließen')
         for control in (self.upper, self.lower, self.digits, self.symbols, self.exclude):
             control.setChecked(True)
@@ -519,13 +470,13 @@ class PasswordWindow(QMainWindow, Privacy):
         check_layout.addWidget(self.lower, 1, 0)
         check_layout.addWidget(self.digits, 2, 0)
         check_layout.addWidget(self.symbols, 3, 0)
-        check_layout.addWidget(self.exclude, 0, 1)
+        check_layout.addWidget(self.exclude, 4, 0)
         options_col.addWidget(self.options_widget)
         self.rules_button = QPushButton('Erweiterte Regeln')
         self.rules_button.setIcon(vector_icon('settings', 18))
         self.rules_button.setObjectName('advancedPasswordRulesButton')
         self.rules_button.clicked.connect(self.show_advanced_rules)
-        check_layout.addWidget(self.rules_button, 1, 1)
+
 
         # These controls only appear in Passphrase mode. The checkbox adds
         # one cryptographically random 10–99 number, separated as selected.
@@ -562,45 +513,44 @@ class PasswordWindow(QMainWindow, Privacy):
         phrase_layout.setColumnStretch(1, 1)
         self.phrase_options_widget.hide()
         options_col.addWidget(self.phrase_options_widget)
-        options_col.addStretch(1)
-        options_col.addWidget(self.ocean_preset_box)
-        sections_row.addWidget(self.ocean_options_panel, 18)
-        sections_row.addWidget(self.ocean_length_panel, 11)
+        self.mode_layout.addWidget(self.ocean_preset_box)
+        sections_row.addWidget(self.ocean_options_panel, 1)
+        sections_row.addWidget(self.ocean_length_panel, 1)
         group_layout.addWidget(self.ocean_sections, 1)
 
-        self.generate_button = QPushButton('Passwort generieren')
-        # Compact, glossy call-to-action; do not stretch to the card width.
-        # The update installer keeps the existing #primaryButton design.
+        self.regenerate_button = self.generate_button
         self.generate_button.setObjectName('generatePasswordButton')
-        self.generate_button.setIcon(vector_icon('key', 34, '#FFD534'))
-        self.generate_button.setIconSize(QSize(32, 32))
+        self.generate_button.setIcon(vector_icon('update', 24))
+        self.generate_button.setIconSize(QSize(24, 24))
         self.generate_button.setFixedHeight(40)
-        self.generate_button.setMaximumWidth(360)
         self.generate_button.setMinimumWidth(235)
         self.generate_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.generate_button.clicked.connect(self.generate)
 
         footer = QHBoxLayout()
         footer.setSpacing(5)
-        self.show_button = QPushButton('Anzeigen')
+        self.show_button = QPushButton()
         self.show_button.setIcon(vector_icon('eye', 18))
-        self.show_button.setObjectName('bottomAction')
+        self.show_button.setObjectName('squareAction')
+        self.show_button.setToolTip('Anzeigen')
+        self.show_button.setAccessibleName('Anzeigen')
         self.show_button.setCheckable(True)
         self.show_button.toggled.connect(self.toggle_visibility)
-        footer.addWidget(self.show_button, 1)
+        password_row.insertWidget(1, self.show_button)
         self.history_button = QPushButton('Verlauf')
         self.history_button.setIcon(vector_icon('history', 18))
         self.history_button.setObjectName('bottomAction')
         self.history_button.clicked.connect(self.show_history)
-        footer.addWidget(self.history_button, 1)
-        # Keep privacy and session-history actions above the final CTA.
-        footer.insertStretch(0, 1)
-        self.show_button.setMaximumWidth(130)
-        self.history_button.setMaximumWidth(130)
+        footer.addWidget(self.history_button)
+        footer.addWidget(self.analysis_button)
+        footer.addWidget(self.rules_button)
+        footer.addStretch()
+        self.countdown = ClipboardClock()
+        self.countdown.setObjectName('clipboardClock')
+        self.countdown.setMinimumHeight(28)
+        footer.addWidget(self.countdown)
         group_layout.addLayout(footer)
-        group_layout.addWidget(
-            self.generate_button, 0, Qt.AlignmentFlag.AlignHCenter
-        )
+        group_layout.addWidget(self.generate_button)
         layout.addWidget(group, 1)
         self.preset_combo.currentIndexChanged.connect(self.apply_password_preset)
         self.length.valueChanged.connect(self.mark_password_preset_manual)
@@ -617,7 +567,7 @@ class PasswordWindow(QMainWindow, Privacy):
 
         # Language remains independently configurable.
         # There is only one language selector for the entire application.
-        language_card = GlossyGlassCard('SPRACHE')
+        language_card = Panel('SPRACHE')
         self.language_card = language_card
         self.secondary_cards.append(language_card)
         language_card.setSizePolicy(
@@ -635,7 +585,7 @@ class PasswordWindow(QMainWindow, Privacy):
         language_card.body.addWidget(self.language_combo)
         settings_page_layout.addWidget(language_card, 0)
 
-        security_card = GlossyGlassCard('SICHERHEIT')
+        security_card = Panel('SICHERHEIT')
         self.security_card = security_card
         self.secondary_cards.append(security_card)
         security_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -709,7 +659,7 @@ class PasswordWindow(QMainWindow, Privacy):
         updates_page_layout.setSpacing(5)
         updates_page_layout.setContentsMargins(3, 4, 3, 3)
 
-        updates = GlossyGlassCard('UPDATE & VERSION')
+        updates = Panel('UPDATE & VERSION')
         self.glass_cards.append(updates)
         updates.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         updates_layout = updates.body
@@ -778,7 +728,7 @@ class PasswordWindow(QMainWindow, Privacy):
 
         updates_page_layout.addWidget(updates, 0)
         # One CHANGELOG tile includes both version selection and release notes.
-        changelog_card = GlossyGlassCard('CHANGELOG')
+        changelog_card = Panel('CHANGELOG')
         self.changelog_card = changelog_card
         self.secondary_cards.append(changelog_card)
         changelog_card.setSizePolicy(QSizePolicy.Policy.Expanding,
@@ -831,7 +781,7 @@ class PasswordWindow(QMainWindow, Privacy):
         info_layout.setContentsMargins(3, 4, 3, 3)
         info_layout.setSpacing(4)
         # Creator credit gets its own tile above the help tile.
-        self.info_card = GlossyGlassCard('ÜBER DAS PROGRAMM')
+        self.info_card = Panel('ÜBER DAS PROGRAMM')
         self.info_card.setObjectName('infoCreatorCard')
         self.info_card.setSizePolicy(QSizePolicy.Policy.Expanding,
                                      QSizePolicy.Policy.Preferred)
@@ -860,7 +810,7 @@ class PasswordWindow(QMainWindow, Privacy):
         info_body.addWidget(self.info_description)
 
         # A separate Hilfe tile contains the replay tour and illustrated help.
-        self.info_help_card = GlossyGlassCard('ANLEITUNG & HILFE')
+        self.info_help_card = Panel('ANLEITUNG & HILFE')
         self.info_help_card.setObjectName('infoHelpCard')
         self.info_help_card.setSizePolicy(QSizePolicy.Policy.Expanding,
                                           QSizePolicy.Policy.Expanding)
@@ -910,10 +860,13 @@ class PasswordWindow(QMainWindow, Privacy):
         self.status.setWordWrap(True)
         status_row = QHBoxLayout()
         status_row.addWidget(self.status, 1)
-        self.countdown = QLabel()
-        status_row.addWidget(self.countdown)
+        self.other_clock = ClipboardClock()
+        self.other_clock.setMinimumHeight(28)
+        status_row.addWidget(self.other_clock)
         content_layout.addLayout(status_row)
         self.init_privacy()
+        self.profile_selector.setCurrentIndex(self.profile_selector.findData(self.profile))
+        self.profile_selector.activated.connect(self.select_security_profile)
 
         self.language_combo.currentIndexChanged.connect(self.change_language)
         self.apply_colors()
@@ -935,8 +888,7 @@ class PasswordWindow(QMainWindow, Privacy):
         self.restore_window_geometry()
         # The first Qt style pass can precede window geometry restoration.
         # Re-evaluate final dimensions once all child widgets are constructed.
-        self._ocean_presentation_state = None
-        self.update_ocean_presentation()
+        self.update_presentation()
         self._shortcuts = []
         for key, callback in (
             ('Ctrl+G', self.generate),
@@ -951,7 +903,7 @@ class PasswordWindow(QMainWindow, Privacy):
             shortcut.activated.connect(callback)
             self._shortcuts.append(shortcut)
         if self.reporter is not None:
-            self.reporter.note('UI_STARTED', 'neon interface ready', force=True)
+            self.reporter.note('UI_STARTED', 'Modern Minimal ready', force=True)
 
     def _t(self, german):
         """Translate only UI text, never generated secrets or release bodies."""
@@ -1015,7 +967,7 @@ class PasswordWindow(QMainWindow, Privacy):
         if not hasattr(self, '_i18n_combo_sources'):
             self._i18n_combo_sources = {}
         for combo in (self.phrase_separator, self.preset_combo,
-                      self.clipboard_timeout_combo, self.channel_combo):
+                      self.clipboard_timeout_combo, self.channel_combo, self.profile_selector):
             originals = self._i18n_combo_sources.get(combo)
             if originals is None or len(originals) != combo.count():
                 originals = [combo.itemText(i) for i in range(combo.count())]
@@ -1234,8 +1186,7 @@ class PasswordWindow(QMainWindow, Privacy):
             self.length_slider.setRange(4, 10)
             self.length.setValue(6)
             self._set_ui(self.generate_button, 'Passphrase generieren')
-            self._set_ui(self.ocean_page_title, 'PASSPHRASE ERSTELLEN')
-            self._set_ui(self.ocean_output_caption, 'Generierte Passphrase')
+
             self._set_ui(self.ocean_length_heading, 'Passphrase-Wörter')
             self.ocean_min_label.setText('4')
             self.ocean_max_label.setText('10')
@@ -1246,14 +1197,13 @@ class PasswordWindow(QMainWindow, Privacy):
             self.length_slider.setRange(8, 128)
             self.length.setValue(PROFILES[self.profile][0])
             self._set_ui(self.generate_button, 'Passwort generieren')
-            self._set_ui(self.ocean_page_title, 'PASSWORT ERSTELLEN')
-            self._set_ui(self.ocean_output_caption, 'Generiertes Passwort')
+
             self._set_ui(self.ocean_length_heading, 'Passwort-Länge')
             self.ocean_min_label.setText('8')
             self.ocean_max_label.setText('128')
             self._set_placeholder(self.output, 'Generiertes Passwort')
         self.clear_result()
-        self.update_ocean_presentation()
+        self.update_presentation()
         self._set_ui(self.status, '')
         if self.reporter is not None:
             self.reporter.note('MODE_CHANGED', 'passphrase' if self._phrase_mode else 'password', force=True)
@@ -1265,7 +1215,11 @@ class PasswordWindow(QMainWindow, Privacy):
         self.output.setEchoMode(
             QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password
         )
-        self._set_ui(self.show_button, 'Verbergen' if visible else 'Anzeigen')
+        action = 'Verbergen' if visible else 'Anzeigen'
+        self.show_button.setProperty('_i18n_de_tooltip', action)
+        self.show_button.setProperty('_i18n_de_accessible', action)
+        self.show_button.setToolTip(self._t(action))
+        self.show_button.setAccessibleName(self._t(action))
 
     def show_history(self):
         """Show only passwords from this session; never persist history."""
@@ -1450,6 +1404,7 @@ class PasswordWindow(QMainWindow, Privacy):
 
     def on_tab_changed(self, index):
         # Each of the four pages is fitted to the window, never scrolled.
+        self.other_clock.setVisible(index != 0 or self.width() < 740)
         self.tabs.updateGeometry()
         if index == 3:
             self.info_nav_button.setChecked(True)
@@ -1461,62 +1416,38 @@ class PasswordWindow(QMainWindow, Privacy):
         if self.reporter is not None:
             self.reporter.note('NAVIGATE', f'tab={self.tab_names[index]}', force=True)
 
-    def update_ocean_presentation(self):
-        """Keep the real two-panel layout usable in all schemes and sizes."""
-        ocean = True  # Fixed reference design on every page.
-        wide = self.width() >= 780
-        state = (ocean, wide, self._phrase_mode)
-        # Avoid repeatedly changing Qt child geometry while its parent
-        # is being resized; only update when mode or breakpoint changes.
-        if state == self._ocean_presentation_state:
-            return
-        self._ocean_presentation_state = state
-        self.ocean_heading.setVisible(ocean and wide)
-        self.ocean_hero_icon.setVisible(ocean and wide)
-        for widget in (
-            self.ocean_output_caption, self.ocean_strength_caption,
-            self.ocean_strength_value, self.ocean_options_heading,
-            self.ocean_length_heading, self.ocean_length_range,
-        ):
-            widget.setVisible(ocean)
-        self.strength_label.setVisible(not ocean)
-        self.length_label.setVisible(not ocean)
-        self.length_value.setVisible(not ocean)
-        self.ocean_preset_box.setVisible(not self._phrase_mode)
-        if ocean and wide:
-            # Prevent the enormous empty panels from the previous design.
-            # Cap panel growth instead of resetting QWidget min/max heights
-            # on every resize, avoiding Qt binding invalidation under stress.
-            self.ocean_sections.setMaximumHeight(276 if self._phrase_mode else 232)
-            self.output.setFixedHeight(64)
-            self.copy_top_button.setFixedHeight(64)
-            self.regenerate_button.setFixedHeight(64)
-        else:
-            self.ocean_sections.setMaximumHeight(16777215)
-            self.output.setFixedHeight(43)
-            self.copy_top_button.setFixedHeight(43)
-            self.regenerate_button.setFixedHeight(43)
-        # Give the choices more breathing room on large screens without
-        # forcing a scrollbar when the same app is resized narrowly.
-        self.check_layout.setVerticalSpacing(10 if ocean and wide else 2)
-        self.ocean_options_layout.setSpacing(7 if ocean and wide else 5)
-        self.brand_subtitle.setVisible(not ocean)
-        self.brand_icon.setFixedSize(32, 36)
+    def update_presentation(self):
         desktop = self.width() >= 960
+        compact = self.width() < 740
+        self.ocean_preset_box.setVisible(not self._phrase_mode)
+        self.preset_title.setVisible(not compact)
+        self.profile_layout.setDirection(QHBoxLayout.Direction.TopToBottom if compact
+                                         else QHBoxLayout.Direction.LeftToRight)
+        if hasattr(self, 'other_clock'):
+            self.other_clock.setVisible(self.tabs.currentIndex() != 0 or compact)
+            self.countdown.setVisible(not compact)
+        self.length_label.hide()
+        self.length_value.hide()
+        self.output.setFixedHeight(60 if desktop else 44)
+        for button in (self.show_button, self.copy_top_button):
+            button.setFixedSize(50 if desktop else 44, 44)
+        self.check_layout.setVerticalSpacing(12 if desktop else 5)
+        self.ocean_options_layout.setContentsMargins(0, 10, 15 if desktop else 2, 10)
+        self.ocean_length_panel.layout().setContentsMargins(28 if desktop else 12, 10, 2, 10)
+        self.password_group_layout.setSpacing(16 if desktop else 9)
+        self.mode_layout.setDirection(QHBoxLayout.Direction.TopToBottom if compact
+                                      else QHBoxLayout.Direction.LeftToRight)
         for button in self.nav_buttons + [self.info_nav_button]:
             button.setMinimumHeight(48 if desktop else 36)
-        for button in (self.password_mode_button, self.passphrase_mode_button):
-            button.setMinimumHeight(44 if desktop else 30)
-        self._set_ui(
-            self.brand_title,
-            'PasswortGenerator' if ocean else 'Passwort-Generator',
-        )
-        self.generate_button.setFixedHeight(57 if self.width() >= 960 else 40)
-        self.generate_button.setMaximumWidth(16777215 if ocean else 360)
-        self.password_group_layout.setAlignment(
-            self.generate_button,
-            Qt.AlignmentFlag(0) if ocean else Qt.AlignmentFlag.AlignHCenter,
-        )
+            button.setIconSize(QSize(20, 20) if not compact else QSize(16, 16))
+        self.generate_button.setFixedHeight(57 if desktop else 44)
+
+    def select_security_profile(self, index):
+        key = self.profile_selector.itemData(index)
+        if key != self.profile:
+            # Confirmation protects the current password and history from accidental erasure.
+            self.privacy_settings(initial=key)
+        self.profile_selector.setCurrentIndex(self.profile_selector.findData(self.profile))
 
     def update_navigation_labels(self):
         """Compact top-right text without hiding an available-update marker."""
@@ -1576,46 +1507,18 @@ class PasswordWindow(QMainWindow, Privacy):
         if hasattr(self, 'nav_buttons'):
             self.update_navigation_labels()
         if hasattr(self, 'ocean_sections'):
-            self.update_ocean_presentation()
-        if hasattr(self, 'check_layout') and hasattr(self, 'upper'):
-            compact = self.width() < 680
-            if compact != self._compact_options:
-                self._compact_options = compact
-                boxes = (self.upper, self.lower, self.digits, self.symbols, self.exclude)
-                for checkbox in boxes:
-                    self.check_layout.removeWidget(checkbox)
-                for index, checkbox in enumerate(boxes):
-                    row, column = (index, 0) if compact else (
-                        (index, 0) if index < 4 else (0, 1)
-                    )
-                    self.check_layout.addWidget(checkbox, row, column)
-        if (self._applied_palette is not None and
-                self._applied_palette != ('fixed-ocean-glass', self.width() < 960)):
+            self.update_presentation()
+        if self._applied_palette is not None and self._applied_palette != (self.width() < 960):
             self.apply_colors()
         if self.reporter is not None:
             self.reporter.note('RESIZE', f'{self.width()}x{self.height()}')
 
     def apply_colors(self, *_):
-        """Enforce the single design regardless of older saved preferences."""
-        self.background_surface.clear_background_image()
-        self.background_surface.set_base_color(FIXED_BG)
-        self.background_surface.set_ocean_mode(True)
-        self.background_surface.set_transparent_glass(True)
-        for card in self.glass_cards + self.secondary_cards + [self.info_card]:
-            card.set_glass_color(FIXED_BG, FIXED_ACCENT)
-            card.set_glass_mode(True)
-            card.set_ocean_mode(True)
-        if hasattr(self, 'ocean_sections'):
-            self.update_ocean_presentation()
-        palette = ('fixed-ocean-glass', self.width() < 960)
-        if self._applied_palette != palette:
-            self._applied_palette = palette
-            self.setStyleSheet(
-                build_glass_stylesheet(FIXED_BG, FIXED_FG) + '\n'
-                + neon_stylesheet(FIXED_BG, FIXED_FG, FIXED_ACCENT,
-                                  ocean_theme=True, compact=self.width() < 960)
-            )
-        self.generate_button.setFixedHeight(57 if self.width() >= 960 else 40)
+        compact = self.width() < 960
+        if self._applied_palette != compact:
+            self._applied_palette = compact
+            self.setStyleSheet(stylesheet(compact))
+        self.update_presentation()
 
     def generate(self):
         try:

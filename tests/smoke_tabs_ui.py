@@ -95,8 +95,8 @@ assert tabs.currentIndex() == 1
 assert window.nav_buttons[1].isChecked()
 assert window.language_combo.isVisible()
 assert window.security_card.isVisible()
-assert window.background_surface._ocean_enabled
-assert not window.background_surface.has_background_image()
+assert window.background_surface.objectName() == 'appRoot' and '#202226' in window.styleSheet()
+assert 'qlineargradient' not in window.styleSheet()
 
 window.nav_buttons[2].click()
 app.processEvents()
