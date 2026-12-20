@@ -518,6 +518,7 @@ class PasswordWindow(QMainWindow, Privacy):
         sections_row.addWidget(self.ocean_length_panel, 1)
         group_layout.addWidget(self.ocean_sections, 1)
 
+        self.generate_button = QPushButton('Passwort generieren')
         self.regenerate_button = self.generate_button
         self.generate_button.setObjectName('generatePasswordButton')
         self.generate_button.setIcon(vector_icon('update', 24))
