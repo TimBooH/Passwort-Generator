@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -143,8 +144,15 @@ jobs:
   windows-preview:
     if: github.ref == 'refs/heads/unstable'
     runs-on: windows-2022
-    timeout-minutes: 35
+    timeout-minutes: 160
     env:
+      SIGNPATH_MODE: ${{ vars.SIGNPATH_MODE }}
+      SIGNPATH_ORG_ID: ${{ vars.SIGNPATH_ORG_ID }}
+      SIGNPATH_PROJECT: ${{ vars.SIGNPATH_PROJECT }}
+      SIGNPATH_POLICY: ${{ vars.SIGNPATH_UNSTABLE_POLICY }}
+      SIGNPATH_APP_CONFIG: ${{ vars.SIGNPATH_APP_CONFIG }}
+      SIGNPATH_SETUP_CONFIG: ${{ vars.SIGNPATH_SETUP_CONFIG }}
+      SIGNPATH_CERT_SHA256: ${{ vars.SIGNPATH_CERT_SHA256 }}
       QT_QPA_PLATFORM: offscreen
       PYTHONFAULTHANDLER: "1"
       PYTHONPATH: .
@@ -188,8 +196,20 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python tools/make_windows_icon.py
           if ($LASTEXITCODE -ne 0) { throw 'Icon generator failed' }
-          pyinstaller --noconfirm --collect-data sigstore --recursive-copy-metadata sigstore --clean --windowed --onedir --name PasswortGenerator --icon assets/passwortgenerator.ico --add-data "assets/passwortgenerator.ico;assets" --add-data "assets/fonts;assets/fonts" main.py
+          python -m windows.version_info
+          if ($LASTEXITCODE -ne 0) { throw 'Missing version metadata' }
+          pyinstaller --version-file windows-version.txt --noconfirm --collect-data sigstore --recursive-copy-metadata sigstore --clean --windowed --onedir --name PasswortGenerator --icon assets/passwortgenerator.ico --add-data "assets/passwortgenerator.ico;assets" --add-data "assets/fonts;assets/fonts" main.py
           if ($LASTEXITCODE -ne 0) { throw 'Windows PyInstaller preview failed' }
+      - name: Authenticate Windows program before packaging
+        uses: ./.github/actions/windows-sign
+        with:
+          kind: app
+          path: dist/PasswortGenerator/PasswortGenerator.exe
+          token: ${{ vars.SIGNPATH_MODE == 'required' && secrets.SIGNPATH_API_TOKEN || '' }}
+      - name: Test final application binary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
           $exe = Join-Path $PWD 'dist\PasswortGenerator\PasswortGenerator.exe'
           $smoke = Start-Process -FilePath $exe -ArgumentList '--verify-bundle' -Wait -PassThru
           if ($smoke.ExitCode -ne 0) { throw "Preview executable startup failed: $($smoke.ExitCode)" }
@@ -221,6 +241,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Preview installer build failed' }
           $installer = "release-windows\PasswortGenerator-UNSTABLE-$short-Setup-x64.exe"
           if (!(Test-Path $installer) -or (Get-Item $installer).Length -lt 10MB) { throw 'Preview installer invalid' }
+          "WINDOWS_SETUP=release-windows/PasswortGenerator-UNSTABLE-$short-Setup-x64.exe" >> $env:GITHUB_ENV
+      - name: Authenticate completed Windows installer
+        uses: ./.github/actions/windows-sign
+        with:
+          kind: setup
+          path: ${{ env.WINDOWS_SETUP }}
+          token: ${{ vars.SIGNPATH_MODE == 'required' && secrets.SIGNPATH_API_TOKEN || '' }}
+      - name: Hash final Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = $env:WINDOWS_SETUP
+          $short = $env:GITHUB_SHA.Substring(0,12)
           $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  PasswortGenerator-UNSTABLE-$short-Setup-x64.exe" | Set-Content release-windows\SHA256SUMS-unstable-windows.txt -Encoding ascii
       - name: Upload Windows preview, not a public release
@@ -447,6 +480,7 @@ jobs:
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/unstable" \
             -f sha="$GITHUB_SHA" -F force=true --silent
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/unstable" --jq '.object.sha')" = "$GITHUB_SHA"
+          body="$body"$'\n\n''[Windows-Signierung](https://github.com/TimBooH/Passwort-Generator/blob/unstable/CODE_SIGNING.md)'
           gh release edit unstable --repo "$GITHUB_REPOSITORY"             --title "$title" --notes "$body" --prerelease --latest=false
           # Old binaries are removed only after both tested new uploads
           # are checked and the release now points at the new build.

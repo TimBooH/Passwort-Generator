@@ -37,7 +37,7 @@ Passwörter werden lokal mit Python `secrets` erzeugt, nicht an einen Server ges
 
 ## Installation
 
-**Windows:** Installer herunterladen und starten. Die Installation erfolgt mit Administratorbestätigung unter `C:\Program Files\PasswortGenerator`. Der Installer ist nicht digital signiert; Windows SmartScreen kann eine Warnung anzeigen.
+**Windows:** Installer herunterladen und starten. Die Installation erfolgt mit Administratorbestätigung unter `C:\Program Files\PasswortGenerator`. Der Installer ist nicht digital signiert; Windows SmartScreen kann eine Warnung anzeigen. [Hinweise zur Windows-Signierung](CODE_SIGNING.md)
 
 **Linux mit Menüeintrag:** `install.sh` aus dem [aktuellen Release](https://github.com/TimBooH/Passwort-Generator/releases/latest) herunterladen und im Downloadordner ausführen:
 

@@ -37,7 +37,7 @@ Passwords are generated locally using Python `secrets`. They are not sent to a s
 
 ## Installation
 
-**Windows:** Download and run the installer. Administrator approval is required; the app is installed to `C:\Program Files\PasswortGenerator`. The installer is not digitally signed, so Windows SmartScreen may show a warning.
+**Windows:** Download and run the installer. Administrator approval is required; the app is installed to `C:\Program Files\PasswortGenerator`. The installer is not digitally signed, so Windows SmartScreen may show a warning. [Windows signing policy (German)](CODE_SIGNING.md)
 
 **Linux with application-menu entry:** Download `install.sh` from the [latest release](https://github.com/TimBooH/Passwort-Generator/releases/latest) and run it in your downloads folder:
 
