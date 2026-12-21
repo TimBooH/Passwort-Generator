@@ -1,0 +1,21 @@
+{
+  "tag_name": "unstable",
+  "name": "PasswortGenerator Unstable 312c29efcd06",
+  "prerelease": true,
+  "draft": false,
+  "body": "Unstable / Testversion: Linux- und Windows-Builds erfolgreich getestet.",
+  "assets": [
+    {
+      "name": "PasswortGenerator-UNSTABLE-312c29efcd06-x86_64.AppImage",
+      "browser_download_url": "https://raw.githubusercontent.com/TimBooH/Passwort-Generator/unstable-downloads/PasswortGenerator-UNSTABLE-312c29efcd06-x86_64.AppImage",
+      "digest": "sha256:5fbf17ad475bc04da9d7449f68d003d97138021bf54db6597d0260b1c8b40fe5",
+      "size": 92030144
+    },
+    {
+      "name": "PasswortGenerator-UNSTABLE-312c29efcd06-Setup-x64.exe",
+      "browser_download_url": "https://raw.githubusercontent.com/TimBooH/Passwort-Generator/unstable-downloads/PasswortGenerator-UNSTABLE-312c29efcd06-Setup-x64.exe",
+      "digest": "sha256:5071c4c1f57b86828c544ae58ddfab488f56534dc391d1f7dd5e4fb6ea881ceb",
+      "size": 46766259
+    }
+  ]
+}
