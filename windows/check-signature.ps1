@@ -13,8 +13,9 @@ if ($enabled -ne [bool]$SignedDirectory) { throw 'Inconsistent signing configura
 
 function Test-Product($File) {
     $info = $File.VersionInfo
-    if ($info.ProductName -cne 'PasswortGenerator' -or
-        $info.ProductVersion -notin @($Version, "$Version.0")) {
+    # Inno Setup pads the version resource strings with trailing spaces.
+    if (([string]$info.ProductName).TrimEnd(' ') -cne 'PasswortGenerator' -or
+        ([string]$info.ProductVersion).TrimEnd(' ') -notin @($Version, "$Version.0")) {
         throw "Unexpected metadata on $($File.Name): $($info.ProductName) $($info.ProductVersion)"
     }
 }
