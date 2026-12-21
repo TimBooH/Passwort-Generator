@@ -108,6 +108,7 @@ jobs:
           dist/PasswortGenerator/PasswortGenerator --verify-bundle
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
           cp -r dist/PasswortGenerator AppDir/usr/bin/
+          install -Dm644 -t AppDir/usr/share/doc/PasswortGenerator LICENSE NOTICE.txt
           cp assets/de.timbooh.passwortgenerator.svg AppDir/de.timbooh.passwortgenerator.svg
           cp assets/de.timbooh.passwortgenerator.svg AppDir/usr/share/icons/hicolor/scalable/apps/de.timbooh.passwortgenerator.svg
           cat > AppDir/AppRun <<'SH'
@@ -130,6 +131,9 @@ jobs:
           short="${GITHUB_SHA:0:12}"
           ARCH=x86_64 ./appimagetool.AppImage AppDir "PasswortGenerator-UNSTABLE-${short}-x86_64.AppImage"
           test -s "PasswortGenerator-UNSTABLE-${short}-x86_64.AppImage"
+          ./PasswortGenerator-UNSTABLE-${short}-x86_64.AppImage --appimage-extract 'usr/share/doc/PasswortGenerator/*'
+          cmp LICENSE squashfs-root/usr/share/doc/PasswortGenerator/LICENSE
+          cmp NOTICE.txt squashfs-root/usr/share/doc/PasswortGenerator/NOTICE.txt
           sha256sum "PasswortGenerator-UNSTABLE-${short}-x86_64.AppImage" > SHA256SUMS-unstable-linux.txt
       - name: Upload Linux preview, not a public release
         uses: actions/upload-artifact@v4
@@ -252,6 +256,12 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $installDir = Join-Path $env:RUNNER_TEMP 'LicenseCheck'
+          $process = Start-Process -FilePath (Resolve-Path $env:WINDOWS_SETUP).Path -Wait:$false -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$installDir`""
+          if (!$process.WaitForExit(120000) -or $process.ExitCode -ne 0) { throw 'Test installation failed' }
+          foreach ($file in 'LICENSE','NOTICE.txt') {
+            if ((Get-FileHash $file).Hash -ne (Get-FileHash (Join-Path $installDir $file)).Hash) { throw "Invalid installed $file" }
+          }
           $installer = $env:WINDOWS_SETUP
           $short = $env:GITHUB_SHA.Substring(0,12)
           $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -481,6 +491,7 @@ jobs:
             -f sha="$GITHUB_SHA" -F force=true --silent
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/unstable" --jq '.object.sha')" = "$GITHUB_SHA"
           body="$body"$'\n\n''[Windows-Signierung](https://github.com/TimBooH/Passwort-Generator/blob/unstable/CODE_SIGNING.md)'
+          body="$body"$'\n\n'"[Quellcode (GPL-3.0-only)](https://github.com/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.zip)"
           gh release edit unstable --repo "$GITHUB_REPOSITORY"             --title "$title" --notes "$body" --prerelease --latest=false
           # Old binaries are removed only after both tested new uploads
           # are checked and the release now points at the new build.

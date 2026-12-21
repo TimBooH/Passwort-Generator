@@ -69,5 +69,8 @@ Windows installers and Linux AppImages are built using [GitHub Actions](https://
 [Latest stable release](https://github.com/TimBooH/Passwort-Generator/releases/latest)
 [Release notes](RELEASE_NOTES.md) · [Releases](https://github.com/TimBooH/Passwort-Generator/releases)
 
-*Made by Jon Bovi*
+## License
 
+The original project code in this revision is licensed under the [GNU GPL, version 3 only](LICENSE) (`GPL-3.0-only`). Third-party components, including the bundled fonts, retain their own licenses. The distribution includes the [license notices](NOTICE.txt).
+
+*Made by Jon Bovi*

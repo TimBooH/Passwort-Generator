@@ -126,6 +126,7 @@ jobs:
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications \
             AppDir/usr/share/icons/hicolor/scalable/apps
           cp -r dist/PasswortGenerator AppDir/usr/bin/
+          install -Dm644 -t AppDir/usr/share/doc/PasswortGenerator LICENSE NOTICE.txt
           cp assets/de.timbooh.passwortgenerator.svg AppDir/de.timbooh.passwortgenerator.svg
           cp assets/de.timbooh.passwortgenerator.svg \
             AppDir/usr/share/icons/hicolor/scalable/apps/de.timbooh.passwortgenerator.svg

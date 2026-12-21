@@ -1,0 +1,14 @@
+PasswortGenerator
+SPDX-License-Identifier: GPL-3.0-only
+
+Der projekteigene Code dieser Ausgabe steht unter der GNU General Public
+License, ausschließlich Version 3. Es besteht keine Gewährleistung, soweit
+gesetzlich zulässig. Der vollständige Lizenztext liegt in LICENSE.
+
+The original project code in this distribution is licensed under the GNU
+General Public License, version 3 only. It is provided without warranty
+to the extent permitted by law. See LICENSE for the full terms.
+
+Drittkomponenten behalten ihre eigenen Lizenzen.
+Third-party components retain their own licenses, including the Carlito
+and DejaVu fonts. See OFL.txt and DejaVu-LICENSE.txt in assets/fonts.

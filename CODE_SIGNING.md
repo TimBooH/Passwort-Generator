@@ -8,10 +8,10 @@ Beides ersetzt die Windows-Herausgebersignatur nicht.
 
 ## Voraussetzungen für eine spätere Aktivierung
 
-1. Der Rechteinhaber entscheidet separat über die Lizenz. Diese Vorbereitung vergibt keine Lizenz.
-   Für die SignPath Foundation sind die [Bedingungen](https://signpath.org/terms.html)
-   einschließlich einer anerkannten Open-Source-Lizenz zu prüfen. Die technische Kontrolle auf
-   eine Datei namens `LICENSE` ersetzt diese Prüfung nicht.
+1. Für den projekteigenen Code gilt [GPL-3.0-only](LICENSE). Vor dem Antrag die
+   Lizenzen der mitgelieferten Komponenten und die übrigen
+   [Bedingungen der SignPath Foundation](https://signpath.org/terms.html) prüfen.
+   Eine Projektlizenz allein aktiviert keine Windows-Signatur.
 2. Vor dem [Antrag](https://signpath.org/apply) die Rollen für Entwicklung, Prüfung und
    Freigabe, Mehrfaktorauthentifizierung, Datenschutzangaben einschließlich der
    GitHub-Updateprüfung und den geforderten Anbieterhinweis klären. Nach Zulassung diese
