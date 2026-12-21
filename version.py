@@ -1,6 +1,14 @@
 """Release numbering: 99 development milestones, then 1.0.0 as full release.
 
-Version 0.23.0 introduces one fixed Ocean Glass design, compact selection switches, and persisted update-channel selection after restart.
+Version 0.27.0 introduces Midnight Glass, quick profile selection and a clipboard ring.
+Version 0.26.0 adds privacy profiles, timed history and signed updates.
+Version 0.25.0 restores the v0.23.0 Stable interface and features, keeping
+verified update-channel, clipboard-on-exit and exact entropy corrections.
+Version 0.24.0 adds grouped in-memory history, unique password batches,
+ambiguous-character filtering and a live clipboard countdown (test channel).
+Version 0.24.0 also locks the update channel during downloads, clears its own
+copied password on exit and reports the generator's exact entropy.
+Version 0.23.0 established the single Ocean Glass interface and switches.
 Version 0.22.0 adds a persistent Stable/Unstable updater with verified prerelease
 assets and isolated installation paths on both supported platforms.
 Version 0.21.1 matches the Ocean Glass picture with a real two-card
@@ -69,7 +77,7 @@ They are retained on GitHub for transparency and are treated as legacy builds.
 
 from password_core import parse_version
 
-APP_VERSION = "0.23.0"
+APP_VERSION = "0.27.0"
 FULL_RELEASE_VERSION = "1.0.0"
 TOTAL_RELEASE_STEPS = 100
 

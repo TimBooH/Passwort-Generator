@@ -56,5 +56,11 @@ class LocalizationTests(unittest.TestCase):
                          'Some release notes from GitHub')
 
 
+class UpdateChannelTranslationTests(unittest.TestCase):
+    def test_channel_switch_blocked_during_download(self):
+        self.assertEqual(translate('Kanalwechsel während des Downloads nicht möglich.', 'en'),
+                         'Cannot switch channels during a download.')
+
+
 if __name__ == '__main__':
     unittest.main()

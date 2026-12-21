@@ -1,4 +1,4 @@
-"""Native Qt stress test for the one fixed Ocean Glass reference design.
+"""Native Qt stress test for the one fixed Midnight Glass design.
 
 Repeated resizes may not enable hidden theme/wallpaper controls or cause native
 Qt shutdown crashes. Existing password/security/update views must still work.
@@ -25,9 +25,9 @@ assert not hasattr(window, 'image_mode_combo')
 assert not hasattr(window, 'accent_preview')
 assert window.language_card.isAncestorOf(window.language_combo)
 assert window.security_card.isAncestorOf(window.clear_clipboard_checkbox)
-assert window.background_surface._ocean_enabled
-assert window.background_surface._ocean.isVisible()
-assert not window.background_surface.has_background_image()
+assert window.background_surface.objectName() == 'appRoot' and '#100F18' in window.styleSheet()
+assert window.background_surface.isVisible() and window.profile_selector.isVisible()
+assert 'qradialgradient' in window.styleSheet()
 assert isinstance(window.tabs, QStackedWidget)
 assert window.tabs.count() == 4
 assert not window.findChildren(QScrollArea)
@@ -44,8 +44,8 @@ for repeat in range(6):
         window.resize(width, height)
         app.processEvents()
         assert window.width() >= 510
-        assert window.background_surface._ocean_enabled
-        assert not window.background_surface.has_background_image()
+        assert window.background_surface.objectName() == 'appRoot' and '#100F18' in window.styleSheet()
+        assert 'qradialgradient' in window.styleSheet()
 
 # Generate passwords and change pages separately, avoiding concurrent
 # invalidation of the same native QWidget layout during resize callbacks.
@@ -83,4 +83,4 @@ app.processEvents()
 del window
 import gc
 gc.collect()
-print('Fixed Ocean GUI stress passed: 60 resizes, four tabs, no appearance switch.', flush=True)
+print('Midnight Glass GUI stress passed: 60 resizes, four tabs, no appearance switch.', flush=True)

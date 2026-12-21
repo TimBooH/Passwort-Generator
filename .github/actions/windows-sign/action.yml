@@ -1,0 +1,102 @@
+name: Windows publisher verification
+description: Check Windows metadata and optionally submit one EXE for timestamped Authenticode signing
+inputs:
+  path:
+    description: Path to the generated executable
+    required: true
+  kind:
+    description: app or setup
+    required: true
+  token:
+    description: SignPath submitter credential
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Check signing mode and input
+      id: check
+      shell: pwsh
+      env:
+        EXE: ${{ inputs.path }}
+        KIND: ${{ inputs.kind }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $mode = $env:SIGNPATH_MODE
+        if ($mode -and $mode -cne 'required') { throw 'Set SIGNPATH_MODE to required or leave it unset.' }
+        if ($env:KIND -notin @('app','setup')) { throw 'Invalid artifact type' }
+        $version = (python -c "from version import APP_VERSION; print(APP_VERSION)").Trim()
+        if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+        "version=$version" >> $env:GITHUB_OUTPUT
+        $exe = Get-Item -LiteralPath $env:EXE
+        if ($exe.Extension -ne '.exe' -or $exe.Length -lt 100000) { throw 'Missing executable' }
+        if ($mode) {
+          if ($env:GITHUB_REPOSITORY -cne 'TimBooH/Passwort-Generator' -or
+              $env:GITHUB_REF -cnotin @('refs/heads/main','refs/heads/unstable')) { throw 'Unexpected signing origin' }
+          if (!(Test-Path -LiteralPath 'LICENSE' -PathType Leaf)) { throw 'Review the project license before enabling SignPath Foundation.' }
+          if (!$env:SIGNPATH_ORG_ID -or !$env:SIGNPATH_PROJECT -or !$env:SIGNPATH_POLICY -or
+              $env:SIGNPATH_CERT_SHA256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Incomplete SignPath settings' }
+          $config = if ($env:KIND -eq 'app') { $env:SIGNPATH_APP_CONFIG } else { $env:SIGNPATH_SETUP_CONFIG }
+          if (!$config -or $config -notmatch '^[A-Za-z0-9_.-]+$') { throw 'Missing or invalid artifact configuration' }
+          "configuration=$config" >> $env:GITHUB_OUTPUT
+        }
+    - name: Require submitter credential
+      if: env.SIGNPATH_MODE == 'required'
+      shell: pwsh
+      env:
+        SUBMIT_TOKEN: ${{ inputs.token }}
+      run: |
+        if ([string]::IsNullOrWhiteSpace($env:SUBMIT_TOKEN)) { throw 'Missing SignPath token' }
+    - name: Supply the unsigned EXE to the GitHub connector
+      if: env.SIGNPATH_MODE == 'required'
+      uses: actions/upload-artifact@v4
+      id: unsigned
+      with:
+        name: signing-input-${{ inputs.kind }}-${{ github.run_attempt }}
+        path: ${{ inputs.path }}
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+    - name: Request Authenticode and wait for approval
+      if: env.SIGNPATH_MODE == 'required'
+      uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+      with:
+        api-token: ${{ inputs.token }}
+        organization-id: ${{ env.SIGNPATH_ORG_ID }}
+        project-slug: ${{ env.SIGNPATH_PROJECT }}
+        signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+        artifact-configuration-slug: ${{ steps.check.outputs.configuration }}
+        github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+        wait-for-completion: true
+        wait-for-completion-timeout-in-seconds: 3600
+        output-artifact-directory: ${{ runner.temp }}/publisher-${{ inputs.kind }}
+    - name: Check Windows publisher and version before using the file
+      shell: pwsh
+      env:
+        EXE: ${{ inputs.path }}
+        SIGNED_DIR: ${{ runner.temp }}/publisher-${{ inputs.kind }}
+        APP_VERSION: ${{ steps.check.outputs.version }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $params = @{Path=$env:EXE; Version=$env:APP_VERSION}
+        if ($env:SIGNPATH_MODE) { $params.SignedDirectory = $env:SIGNED_DIR }
+        & ./windows/check-signature.ps1 @params
+    - name: Test rejection of an unsigned binary without contacting SignPath
+      if: env.SIGNPATH_MODE == '' && inputs.kind == 'app'
+      shell: pwsh
+      env:
+        EXE: ${{ inputs.path }}
+        APP_VERSION: ${{ steps.check.outputs.version }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $env:SIGNPATH_MODE = "required"
+        $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'unsigned-test')
+        Copy-Item -LiteralPath $env:EXE -Destination $dir.FullName
+        try {
+          & ./windows/check-signature.ps1 -Path $env:EXE -Version $env:APP_VERSION -SignedDirectory $dir.FullName
+          throw 'Unsigned app was accepted'
+        } catch {
+          if ($_.Exception.Message -ne 'Missing or invalid timestamped Authenticode signature.') { throw }
+          Write-Output 'Unsigned app rejected as expected.'
+        } finally {
+          Remove-Item -LiteralPath $dir.FullName -Recurse -Force
+        }

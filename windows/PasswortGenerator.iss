@@ -31,7 +31,8 @@ DisableProgramGroupPage=yes
 CloseApplications=yes
 RestartApplications=no
 VersionInfoDescription=PasswortGenerator Windows Installer
-VersionInfoProductName={#MyAppName}
+VersionInfoProductName=PasswortGenerator
+VersionInfoProductTextVersion={#MyAppVersion}
 VersionInfoProductVersion={#MyAppVersion}
 VersionInfoVersion={#MyAppVersion}
 

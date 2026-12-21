@@ -67,6 +67,15 @@ def icon_pixmap(name, size=28, color='#EDF7FF'):
         path.cubicTo(22, 28, 10, 28, 2, 16)
         p.drawPath(path)
         p.drawEllipse(QRectF(12, 12, 8, 8))
+    elif name == 'shield':
+        path = QPainterPath(QPointF(16, 2))
+        path.lineTo(28, 7)
+        path.cubicTo(28, 18, 27, 24, 16, 30)
+        path.cubicTo(5, 24, 4, 18, 4, 7)
+        path.closeSubpath()
+        p.drawPath(path)
+        p.drawEllipse(QRectF(13.5, 11, 5, 5))
+        p.drawLine(16, 16, 16, 20)
     elif name == 'history':
         for y in (8, 16, 24):
             p.drawPoint(5, y)

@@ -17,3 +17,9 @@ Der Projektinhaber möchte, dass freigegebene neue App-Änderungen **zuerst auf 
 6. Im Chat zwischen **Unstable-Test-Build** (GitHub-Actions-Artefakt / Unstable-Prerelease) und **öffentlichem Stable-Release** unterscheiden; Testergebnis und zutreffende Links nennen.
 
 Die Update-Prüfung in der App, der Changelog, das Glass-Design, die Passwortsicherheit, der Installationspfad auf Windows und die Sicherung der vorherigen AppImage-Version dürfen nicht unbeabsichtigt entfernt werden.
+
+## Entwicklung und Prüfung mit Codex
+
+Codex entwickelt und prüft das Projekt eigenständig. Es ist kein zweiter KI-Dienst erforderlich. Vor jedem Upload den Diff prüfen und verfügbare lokale Tests ausführen. Die optionale Linux-Prüfung ist in AI_WORKFLOW.md dokumentiert. Bei lokal fehlenden Plattformabhängigkeiten die betroffenen Tests in GitHub Actions auf unstable nachholen und das Ergebnis prüfen.
+
+Nach erfolgreicher lokaler Prüfung freigegebener Änderungen darf Codex selbstständig auf unstable hochladen. Beide Builds, Signaturen und den Testrelease bis zum Ergebnis kontrollieren. Für main und Stable gilt weiterhin die ausdrückliche separate Freigabe.

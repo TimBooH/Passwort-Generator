@@ -109,6 +109,11 @@ assert window.save_preset_button.text() == 'Save profile'
 window.generate()
 assert window.status.text() == 'Password generated.'
 window.close()
+# The last copy deliberately had auto-clear disabled. Release Qt's offscreen
+# clipboard data before the Python interpreter and Qt platform shut down.
+assert clipboard.text() == secret
+clipboard.clear()
+app.processEvents()
 
 for key, value in old.items():
     if value is None:

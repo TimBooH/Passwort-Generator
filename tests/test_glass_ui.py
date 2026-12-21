@@ -85,10 +85,10 @@ class GlassStyleTests(unittest.TestCase):
         self.assertEqual((image.width(), image.height()), (22, 22))
 
     def test_accent_follows_background(self):
-        self.assertEqual(len(COLOR_SCHEMES), 8)
+        self.assertEqual(len(COLOR_SCHEMES), 9)
         self.assertEqual(preset_colors('ocean_glass'), ('#091D3D', '#F7FBFF'))
         from theme_colors import DEFAULT_SCHEME
-        self.assertEqual(DEFAULT_SCHEME, 'ocean_glass')
+        self.assertEqual(DEFAULT_SCHEME, 'midnight_glass')
         self.assertEqual(preset_colors('glass'), ('#142638', '#F6FAFF'))
         self.assertEqual(preset_colors('glass_dark'), ('#171C26', '#F0F4FC'))
         self.assertEqual(preset_colors('glass_light'), ('#F0F4FA', '#142436'))

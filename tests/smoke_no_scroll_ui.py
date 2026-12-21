@@ -31,7 +31,7 @@ assert 35 <= window.generate_button.height() <= 60, (
     f'max={window.generate_button.maximumHeight()} '
     f'hint={window.generate_button.sizeHint().height()}'
 )
-assert window.background_surface._ocean_enabled
+assert window.background_surface.objectName() == 'appRoot' and '#100F18' in window.styleSheet()
 assert not hasattr(window, 'scheme_combo')
 assert window.generate_button.maximumWidth() > 1000
 assert window.ocean_options_panel.objectName() == 'oceanOptionPanel'
@@ -40,7 +40,7 @@ assert 'QPushButton#generatePasswordButton' in window.styleSheet()
 assert 'QPushButton#primaryButton' in window.styleSheet()  # Update CTA unchanged.
 
 assert not hasattr(window, 'appearance_card')
-assert window.language_card.objectName() == 'glossyCard'
+assert window.language_card.objectName() == 'panel'
 assert window.language_card.header.text() == 'SPRACHE'
 assert window.language_card.layout().contentsMargins().top() == 5
 assert window.changelog_card.body.spacing() == 3
@@ -48,7 +48,7 @@ assert window.changelog_card.layout().contentsMargins().top() == 5
 
 controls = (
     (window.generate_button, window.history_button, window.length_slider,
-     window.preset_combo, window.save_preset_button),
+     window.preset_combo, window.save_preset_button, window.profile_selector, window.show_button, window.increase, window.exclude),
     (window.language_combo, window.clear_clipboard_checkbox,
      window.clipboard_timeout_combo, window.privacy_focus_checkbox),
     (window.check_button, window.changelog_view, window.release_combo,

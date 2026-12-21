@@ -61,11 +61,12 @@ for language in ('de', 'en'):
         on = control.grab().toImage()
         assert not off.isNull() and not on.isNull()
         assert off.size() == on.size()
-        # Painting in the left-most switch-indicator area must change.
+        # The main option column aligns switches at right. Settings use native indicators.
+        start = max(0, off.width() - 42) if hasattr(control, 'hitButton') and control.parentWidget() is window.options_widget else 0
         diff = sum(
             off.pixel(x, y) != on.pixel(x, y)
-            for x in range(min(32, off.width()))
-            for y in range(min(26, off.height()))
+            for x in range(start, min(start + 42, off.width()))
+            for y in range(off.height())
         )
         assert diff > 12, (control.objectName(), language, diff)
         control.setChecked(original)

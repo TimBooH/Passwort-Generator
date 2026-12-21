@@ -10,7 +10,9 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
+  id-token: write
 
 concurrency:
   group: passwortgenerator-windows-${{ github.ref }}
@@ -21,8 +23,15 @@ jobs:
     # Never publish installers from a preview/development ref.
     if: github.ref == 'refs/heads/main' && github.repository == 'TimBooH/Passwort-Generator'
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 160
     env:
+      SIGNPATH_MODE: ${{ vars.SIGNPATH_MODE }}
+      SIGNPATH_ORG_ID: ${{ vars.SIGNPATH_ORG_ID }}
+      SIGNPATH_PROJECT: ${{ vars.SIGNPATH_PROJECT }}
+      SIGNPATH_POLICY: ${{ vars.SIGNPATH_STABLE_POLICY }}
+      SIGNPATH_APP_CONFIG: ${{ vars.SIGNPATH_APP_CONFIG }}
+      SIGNPATH_SETUP_CONFIG: ${{ vars.SIGNPATH_SETUP_CONFIG }}
+      SIGNPATH_CERT_SHA256: ${{ vars.SIGNPATH_CERT_SHA256 }}
       QT_QPA_PLATFORM: offscreen
       PYTHONPATH: .
       PYTHONFAULTHANDLER: "1"
@@ -71,7 +80,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Syntax check failed' }
           python -m compileall -q tests
           if ($LASTEXITCODE -ne 0) { throw 'Test syntax check failed' }
-          foreach ($test in @('test_password_core.py', 'test_glass_ui.py', 'test_release_history.py', 'test_localization.py', 'test_password_presets.py', 'test_windows_installer.py', 'test_v020_password_rules.py', 'test_updater.py', 'test_update_channels.py')) {
+          foreach ($test in @('test_password_core.py', 'test_glass_ui.py', 'test_release_history.py', 'test_localization.py', 'test_password_presets.py', 'test_windows_installer.py', 'test_v020_password_rules.py', 'test_updater.py', 'test_update_channels.py', 'test_password_entropy.py', 'test_clipboard_exit_ui.py', 'test_release_signature.py', 'test_update_download_ui.py', 'test_strength_entropy_ui.py', 'test_ai_team.py')) {
             python -m unittest discover -s tests -p $test -v
             if ($LASTEXITCODE -ne 0) { throw "Failed test file: $test" }
           }
@@ -106,8 +115,22 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python tools/make_windows_icon.py
           if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed' }
-          pyinstaller --noconfirm --clean --windowed --onedir --name PasswortGenerator --icon assets/passwortgenerator.ico --add-data "assets/passwortgenerator.ico;assets" --add-data "assets/fonts;assets/fonts" main.py
+          python -m windows.version_info
+          if ($LASTEXITCODE -ne 0) { throw 'Missing version metadata' }
+          pyinstaller --version-file windows-version.txt --noconfirm --collect-data sigstore --recursive-copy-metadata sigstore --clean --windowed --onedir --name PasswortGenerator --icon assets/passwortgenerator.ico --add-data "assets/passwortgenerator.ico;assets" --add-data "assets/fonts;assets/fonts" main.py
           if ($LASTEXITCODE -ne 0) { throw 'Windows PyInstaller failed' }
+      - name: Authenticate Windows program before packaging
+        if: steps.version.outputs.build == 'true'
+        uses: ./.github/actions/windows-sign
+        with:
+          kind: app
+          path: dist/PasswortGenerator/PasswortGenerator.exe
+          token: ${{ vars.SIGNPATH_MODE == 'required' && secrets.SIGNPATH_API_TOKEN || '' }}
+      - name: Test final application binary
+        if: steps.version.outputs.build == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
           $executable = Join-Path $PWD 'dist\PasswortGenerator\PasswortGenerator.exe'
           if (!(Test-Path $executable)) { throw 'Compiled Windows executable missing' }
           $smoke = Start-Process -FilePath $executable -ArgumentList '--verify-bundle' -Wait -PassThru
@@ -133,6 +156,20 @@ jobs:
           $setup = 'release-windows\PasswortGenerator-Setup-x64.exe'
           if (!(Test-Path $setup)) { throw 'Installer was not created' }
           if ((Get-Item $setup).Length -lt 10MB) { throw 'Installer is unexpectedly small' }
+          "WINDOWS_SETUP=release-windows/PasswortGenerator-Setup-x64.exe" >> $env:GITHUB_ENV
+      - name: Authenticate completed Windows installer
+        if: steps.version.outputs.build == 'true'
+        uses: ./.github/actions/windows-sign
+        with:
+          kind: setup
+          path: ${{ env.WINDOWS_SETUP }}
+          token: ${{ vars.SIGNPATH_MODE == 'required' && secrets.SIGNPATH_API_TOKEN || '' }}
+      - name: Hash final Windows installer
+        if: steps.version.outputs.build == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = $env:WINDOWS_SETUP
           $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  PasswortGenerator-Setup-x64.exe" | Set-Content -Path 'release-windows\SHA256SUMS-windows.txt' -Encoding ascii
 
@@ -142,6 +179,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = "${{ steps.version.outputs.tag }}"
+          python release_signature.py stable $tag "release-windows\PasswortGenerator-Setup-x64.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed' }
           $found = $false
           for ($i = 0; $i -lt 36; $i++) {
             gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
@@ -152,7 +191,7 @@ jobs:
             Start-Sleep -Seconds 8
           }
           if (!$found) { throw "Release $tag not found; refusing to publish unlinked Windows files" }
-          gh release upload $tag "release-windows\PasswortGenerator-Setup-x64.exe" "release-windows\SHA256SUMS-windows.txt" --repo $env:GITHUB_REPOSITORY --clobber
+          gh release upload $tag "release-windows\PasswortGenerator-Setup-x64.exe.sigstore.json" "release-windows\PasswortGenerator-Setup-x64.exe" "release-windows\SHA256SUMS-windows.txt" --repo $env:GITHUB_REPOSITORY --clobber
           if ($LASTEXITCODE -ne 0) { throw 'GitHub Windows installer upload failed' }
           gh release view $tag --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
 

@@ -18,14 +18,14 @@ from PySide6.QtWidgets import (
     QTextBrowser, QVBoxLayout, QWidget,
 )
 
+from release_signature import MAX_BUNDLE, verify_release
+from privacy import Privacy, PROFILES, SecretOutput
 from localization import LANGUAGES, translate
 from password_presets import PRESETS, FIELDS, decode_profile, encode_profile, validate_profile
 from diagnostics import CrashReporter
-from glass_ui import GlassBackground, GlossyGlassCard, build_glass_stylesheet
-from neon_style import neon_stylesheet
-from ocean_art import icon_pixmap, vector_icon
+from minimal_ui import Panel, StrengthMeter, OptionSwitch, ClipboardClock, stylesheet
+from ocean_art import vector_icon
 from ocean_fonts import reference_font
-from theme_colors import DEFAULT_SCHEME, preset_colors
 from release_history import normalized_releases
 from release_notes_i18n import release_changelog
 from updater import (install_staged_appimage, restart_updated_app,
@@ -70,10 +70,7 @@ def persist_installed_update_channel(channel):
         raise OSError('Update-Kanal konnte nicht dauerhaft gespeichert werden.')
 
 
-# Ocean Glass is the only selectable appearance in this experimental build.
-# Legacy saved theme/wallpaper settings are discarded at startup.
-FIXED_BG, FIXED_FG = preset_colors(DEFAULT_SCHEME)
-FIXED_ACCENT = '#3EBCF7'
+
 
 
 def contrast_color(hex_color):
@@ -108,7 +105,7 @@ class CurrentPageStack(QStackedWidget):
         return page.minimumSizeHint() if page is not None else super().minimumSizeHint()
 
 
-class PasswordWindow(QMainWindow):
+class PasswordWindow(QMainWindow, Privacy):
     def __init__(self, auto_check=True, reporter=None):
         super().__init__()
         self.setFont(reference_font())
@@ -127,6 +124,9 @@ class PasswordWindow(QMainWindow):
         self.network = QNetworkAccessManager(self)
         self.check_reply = None
         self.download_reply = None
+        self._download_channel = None
+        self._download_asset = None
+        self._download_version = None
         self.save_file = None
         self.download_error = None
         self.download_hash = None
@@ -165,7 +165,7 @@ class PasswordWindow(QMainWindow):
         self._history = []  # Session-only, never persisted to QSettings or disk.
 
         channel_badge = ' [UNSTABLE]' if CHANNEL == 'unstable' else ''
-        self.setWindowTitle(f'Passwort-Generator v{APP_VERSION}{channel_badge}')
+        self.setWindowTitle(f'PasswortGenerator   ·   v{APP_VERSION}{channel_badge}')
         # Widescreen proportions as in the reference; saved geometry still wins.
         self.resize(1120, 790)
         if os.name == 'nt':
@@ -177,54 +177,27 @@ class PasswordWindow(QMainWindow):
 
         # A native central widget – no scroll area and no hidden scrollbars.
         # Long release histories are navigated in short pages below.
-        root = GlassBackground()
+        root = QFrame()
         root.setObjectName('appRoot')
         self.background_surface = root
         self.setCentralWidget(root)
         outer_layout = QHBoxLayout(root)
-        outer_layout.setContentsMargins(7, 0, 7, 0)
+        outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.setSpacing(0)
 
-        content = QWidget(root)
+        content = QFrame(root)
         content.setObjectName('contentColumn')
         content.setMinimumWidth(0)
         content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         outer_layout.addWidget(content, 1)
         content_layout = QVBoxLayout(content)
         content_layout.setSpacing(10)
-        content_layout.setContentsMargins(18, 12, 18, 9)
+        content_layout.setContentsMargins(26, 10, 26, 9)
         self.glass_cards = []
         self.secondary_cards = []
-        self._compact_options = None
         self._applied_palette = None
         self._restoring = False
-        self._ocean_presentation_state = None
-
-        # Header: compact branding, with four navigation actions at top right.
-        header = QHBoxLayout()
-        header.setSpacing(12)
-        lock = QLabel()
-        lock.setPixmap(icon_pixmap('key', 30, '#39DEFF'))
-        self.brand_icon = lock
-        lock.setObjectName('brandLock')
-        lock.setFixedSize(53, 53)
-        lock.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        header.addWidget(lock)
-        heading = QVBoxLayout()
-        heading.setSpacing(3)
-        brand = QLabel('Passwort-Generator')
-        self.brand_title = brand
-        brand.setObjectName('brandTitle')
-        brand.setWordWrap(True)
-        heading.addWidget(brand)
-        subtitle = QLabel('Stark. Sicher. Einzigartig.')
-        self.brand_subtitle = subtitle
-        subtitle.setObjectName('brandSubtitle')
-        heading.addWidget(subtitle)
-        header.addLayout(heading, 1)
-        content_layout.addLayout(header)
-
-        # A separate right-aligned row remains readable at narrow widths.
+        # The native title bar already identifies the app.
         self.nav_container = QFrame(content)
         self.nav_container.setObjectName('topNav')
         nav_layout = QHBoxLayout(self.nav_container)
@@ -280,41 +253,20 @@ class PasswordWindow(QMainWindow):
         layout.setSpacing(4)
         layout.setContentsMargins(2, 4, 2, 3)
 
-        group = GlossyGlassCard('PASSWORT ERSTELLEN')
+        group = Panel('PASSWORT ERSTELLEN')
         group.header.hide()  # The reference uses its own prominent mode toggle.
-        group.highlight.hide()
+        group.setObjectName('generator')
         self.glass_cards.append(group)
         group.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         group_layout = group.body
         self.password_group_layout = group_layout
         group_layout.setSpacing(9)
-        group.layout().setContentsMargins(19, 14, 19, 14)
-        group.layout().setSpacing(3)
+        group.layout().setContentsMargins(0, 0, 0, 0)
 
+        self.mode_layout = QHBoxLayout()
         mode_row = QHBoxLayout()
-        mode_row.setSpacing(14)
-        self.ocean_hero_icon = QLabel()
-        self.ocean_hero_icon.setPixmap(icon_pixmap('key', 37))
-        self.ocean_hero_icon.setObjectName('oceanHeroIcon')
-        self.ocean_hero_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.ocean_hero_icon.setFixedSize(58, 58)
-        mode_row.addWidget(self.ocean_hero_icon)
-        self.ocean_hero_icon.hide()
-        # The real screenshot-inspired header shares a row with the mode
-        # selector; hiding it in compact windows keeps all controls visible.
-        self.ocean_heading = QWidget()
-        ocean_heading_layout = QVBoxLayout(self.ocean_heading)
-        ocean_heading_layout.setContentsMargins(0, 0, 0, 0)
-        ocean_heading_layout.setSpacing(1)
-        self.ocean_page_title = QLabel('PASSWORT ERSTELLEN')
-        self.ocean_page_title.setMinimumHeight(28)
-        self.ocean_page_title.setObjectName('oceanPageTitle')
-        self.ocean_page_subtitle = QLabel('Erstelle sichere und zufällige Passwörter oder Passphrasen.')
-        self.ocean_page_subtitle.setObjectName('oceanPageSubtitle')
-        self.ocean_page_subtitle.setWordWrap(True)
-        ocean_heading_layout.addWidget(self.ocean_page_title)
-        ocean_heading_layout.addWidget(self.ocean_page_subtitle)
-        mode_row.addWidget(self.ocean_heading, 1)
+        self.mode_layout.addLayout(mode_row)
+        mode_row.setSpacing(6)
         self.mode_group = QButtonGroup(self)
         self.mode_group.setExclusive(True)
         self.password_mode_button = QPushButton('Passwort')
@@ -331,23 +283,20 @@ class PasswordWindow(QMainWindow):
         self.password_mode_button.setChecked(True)
         self.password_mode_button.clicked.connect(lambda: self.switch_mode(False))
         self.passphrase_mode_button.clicked.connect(lambda: self.switch_mode(True))
-        group_layout.addLayout(mode_row)
-        self.ocean_heading.setVisible(False)
-
-        self.ocean_output_caption = QLabel('Generiertes Passwort')
-        self.ocean_output_caption.setObjectName('oceanOutputCaption')
-        group_layout.addWidget(self.ocean_output_caption)
-        self.ocean_output_caption.hide()
-
-        password_row = QHBoxLayout()
+        group_layout.addLayout(self.mode_layout)
+        mode_row.addStretch(1)
+        result = QFrame()
+        result.setObjectName('resultFrame')
+        password_row = QHBoxLayout(result)
+        password_row.setContentsMargins(7, 5, 7, 5)
         password_row.setSpacing(7)
-        self.output = QLineEdit()
+        self.output = SecretOutput()
         self.output.setObjectName('passwordOutput')
         self.output.setReadOnly(True)
         self.output.setEchoMode(QLineEdit.EchoMode.Password)
         self._set_placeholder(self.output, 'Generiertes Passwort')
         self.output.setMinimumHeight(43)
-        self.output.setFont(QFont('Monospace', 12))
+        self.output.setFont(QFont('DejaVu Sans Mono', 12))
         password_row.addWidget(self.output, 1)
         copy_top = QPushButton()
         copy_top.setIcon(vector_icon('copy', 32))
@@ -359,25 +308,15 @@ class PasswordWindow(QMainWindow):
         copy_top.setMinimumSize(41, 43)
         copy_top.clicked.connect(self.copy)
         password_row.addWidget(copy_top)
-        regenerate = QPushButton()
-        regenerate.setIcon(vector_icon('update', 32))
-        regenerate.setIconSize(QSize(29, 29))
-        regenerate.setAccessibleName('Neues Passwort erzeugen')
-        self.regenerate_button = regenerate
-        regenerate.setObjectName('squareAction')
-        regenerate.setToolTip('Neues Passwort erzeugen')
-        regenerate.setMinimumSize(41, 43)
-        regenerate.clicked.connect(self.generate)
-        password_row.addWidget(regenerate)
-        group_layout.addLayout(password_row)
+        group_layout.addWidget(result)
 
         strength_row = QHBoxLayout()
         self.strength_label = QLabel('🛡  Stärke: --')
         self.strength_label.setObjectName('strengthCaption')
         strength_row.addWidget(self.strength_label)
-        strength_row.addStretch()
+
         group_layout.addLayout(strength_row)
-        self.strength_bar = QProgressBar()
+        self.strength_bar = StrengthMeter()
         self.strength_bar.setObjectName('strengthBar')
         self.strength_bar.setRange(0, 100)
         self.strength_bar.setValue(0)
@@ -387,20 +326,12 @@ class PasswordWindow(QMainWindow):
         self.analysis_button.setObjectName('analysisButton')
         self.analysis_button.setToolTip('Geschätzte Entropie und Sicherheitsbewertung anzeigen')
         self.analysis_button.clicked.connect(self.show_security_analysis)
-        strength_row.addWidget(self.analysis_button)
-        self.ocean_strength_caption = QLabel('Passwort-Stärke')
-        self.ocean_strength_caption.setObjectName('oceanStrengthCaption')
         self.ocean_strength_value = QLabel('--')
-        self.ocean_strength_value.setObjectName('oceanStrengthValue')
-        strength_row.insertWidget(0, self.ocean_strength_caption)
-        strength_row.insertWidget(3, self.ocean_strength_value)
-        strength_row.insertWidget(2, self.strength_bar, 1)
-        for i in range(strength_row.count() - 1, -1, -1):
-            if strength_row.itemAt(i).spacerItem() is not None:
-                strength_row.takeAt(i)
-        self.ocean_strength_caption.hide()
-        self.ocean_strength_value.hide()
-        group_layout.addSpacing(2)
+        strength_row.addWidget(self.strength_bar, 1)
+        strength_row.addWidget(self.ocean_strength_value)
+        self.strength_label.hide()
+        self.strength_bar.setFixedHeight(28)
+
 
         # Build the real options and length panels in their final parents.
         # Never remove/reparent already-owned QLayouts: native Qt needs
@@ -409,28 +340,30 @@ class PasswordWindow(QMainWindow):
         self.ocean_sections.setObjectName('oceanSections')
         sections_row = QHBoxLayout(self.ocean_sections)
         sections_row.setContentsMargins(0, 0, 0, 0)
-        sections_row.setSpacing(12)
+        sections_row.setSpacing(20)
         self.ocean_options_panel = QFrame(self.ocean_sections)
         self.ocean_options_panel.setObjectName('oceanOptionPanel')
-        self.ocean_options_panel.setMinimumWidth(250)
+        self.ocean_options_panel.setMinimumWidth(215)
         options_col = QVBoxLayout(self.ocean_options_panel)
         self.ocean_options_layout = options_col
         options_col.setContentsMargins(18, 12, 18, 12)
         options_col.setSpacing(10)
         self.ocean_options_heading = QLabel('Optionen')
+        self.ocean_options_heading.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.ocean_options_heading.setObjectName('oceanPanelHeading')
         options_col.addWidget(self.ocean_options_heading)
-        self.ocean_preset_box = QWidget(self.ocean_options_panel)
+        self.ocean_preset_box = QWidget()
         preset_box_layout = QVBoxLayout(self.ocean_preset_box)
         preset_box_layout.setContentsMargins(0, 0, 0, 0)
 
         self.ocean_length_panel = QFrame(self.ocean_sections)
         self.ocean_length_panel.setObjectName('oceanLengthPanel')
-        self.ocean_length_panel.setMinimumWidth(150)
+        self.ocean_length_panel.setMinimumWidth(210)
         length_col = QVBoxLayout(self.ocean_length_panel)
         length_col.setContentsMargins(18, 15, 18, 14)
         length_col.setSpacing(11)
         self.ocean_length_heading = QLabel('Passwort-Länge')
+        self.ocean_length_heading.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.ocean_length_heading.setObjectName('oceanPanelHeading')
         length_col.addWidget(self.ocean_length_heading)
 
@@ -445,11 +378,30 @@ class PasswordWindow(QMainWindow):
         self.length = QSpinBox()
         self.length.setRange(8, 128)
         self.length.setValue(20)
-        self.length.setFixedWidth(78)
+        self.length.setFixedWidth(88)
+        self.length.lineEdit().setMinimumWidth(48)
         self.length.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.length.lineEdit().setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.length.setAccessibleName('Länge des Passworts')
+        self.length.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+        self.length.setObjectName('lengthNumber')
+        self.decrease = QPushButton('−')
+        self.increase = QPushButton('+')
+        length_row.addStretch()
+        for button, step, name in ((self.decrease, self.length.stepDown, 'Kürzer'),
+                                   (self.increase, self.length.stepUp, 'Länger')):
+            button.setFixedSize(44, 38)
+            button.setAccessibleName(name)
+            button.setAutoRepeat(True)
+            button.clicked.connect(step)
+        self.length.setFixedHeight(38)
+        length_row.addWidget(self.decrease)
         length_row.addWidget(self.length)
+        length_row.addWidget(self.increase)
+        length_row.addStretch()
+        length_col.addStretch(1)
         length_col.addLayout(length_row)
+        length_col.addStretch(1)
         self.length_slider = QSlider(Qt.Orientation.Horizontal)
         self.length_slider.setObjectName('oceanLengthSlider')
         self.length_slider.setMinimumHeight(34)
@@ -459,7 +411,7 @@ class PasswordWindow(QMainWindow):
         self.length.valueChanged.connect(self.length_slider.setValue)
         self.length_slider.valueChanged.connect(self.length.setValue)
         self.length.valueChanged.connect(lambda value: self.length_value.setText(str(value)))
-        length_row.addWidget(self.length_slider, 1)
+        length_col.addWidget(self.length_slider)
         self.ocean_length_range = QWidget(self.ocean_length_panel)
         range_layout = QHBoxLayout(self.ocean_length_range)
         range_layout.setContentsMargins(2, 0, 2, 0)
@@ -470,12 +422,28 @@ class PasswordWindow(QMainWindow):
         range_layout.addWidget(self.ocean_max_label)
         length_col.addWidget(self.ocean_length_range)
         length_col.addStretch(1)
+        profile_box = QFrame()
+        profile_box.setObjectName('profileBox')
+        profile_row = QHBoxLayout(profile_box)
+        profile_row.setContentsMargins(9, 6, 9, 6)
+        self.profile_shield = QLabel()
+        self.profile_shield.setPixmap(vector_icon('shield', 24).pixmap(24, 24))
+        profile_row.addWidget(self.profile_shield)
+        self.profile_layout = profile_row
+        self.profile_label = QLabel('Sicherheitsprofil')
+        profile_row.addWidget(self.profile_label)
+        self.profile_selector = QComboBox()
+        self.profile_selector.setAccessibleName('Sicherheitsprofil')
+        for label, key in zip(('Standard', 'Hoch', 'Maximal'), PROFILES):
+            self.profile_selector.addItem(label, key)
+        profile_row.addWidget(self.profile_selector, 1)
+        length_col.addWidget(profile_box)
 
         # Compact password profiles: settings only, never generated secrets.
         preset_row = QHBoxLayout()
         preset_row.setSpacing(5)
-        preset_title = QLabel('Profil:')
-        preset_row.addWidget(preset_title)
+        self.preset_title = QLabel('Vorlage')
+        preset_row.addWidget(self.preset_title)
         self.preset_combo = QComboBox()
         self.preset_combo.setObjectName('passwordPresetCombo')
         for label, key in (('Standard', 'standard'),
@@ -502,11 +470,11 @@ class PasswordWindow(QMainWindow):
         check_layout.setContentsMargins(0, 0, 0, 0)
         check_layout.setHorizontalSpacing(9)
         check_layout.setVerticalSpacing(1)
-        self.upper = QCheckBox('Großbuchstaben (A–Z)')
-        self.lower = QCheckBox('Kleinbuchstaben (a–z)')
-        self.digits = QCheckBox('Zahlen (0–9)')
-        self.symbols = QCheckBox('Sonderzeichen')
-        self.exclude = QCheckBox('Ähnliche Zeichen vermeiden')
+        self.upper = OptionSwitch('Großbuchstaben (A–Z)')
+        self.lower = OptionSwitch('Kleinbuchstaben (a–z)')
+        self.digits = OptionSwitch('Zahlen (0–9)')
+        self.symbols = OptionSwitch('Sonderzeichen')
+        self.exclude = OptionSwitch('Ähnliche Zeichen vermeiden')
         self.exclude.setToolTip('I, l, 1, O und 0 ausschließen')
         for control in (self.upper, self.lower, self.digits, self.symbols, self.exclude):
             control.setChecked(True)
@@ -514,13 +482,13 @@ class PasswordWindow(QMainWindow):
         check_layout.addWidget(self.lower, 1, 0)
         check_layout.addWidget(self.digits, 2, 0)
         check_layout.addWidget(self.symbols, 3, 0)
-        check_layout.addWidget(self.exclude, 0, 1)
-        options_col.addWidget(self.options_widget)
+        check_layout.addWidget(self.exclude, 4, 0)
+        options_col.addWidget(self.options_widget, 1)
         self.rules_button = QPushButton('Erweiterte Regeln')
         self.rules_button.setIcon(vector_icon('settings', 18))
         self.rules_button.setObjectName('advancedPasswordRulesButton')
         self.rules_button.clicked.connect(self.show_advanced_rules)
-        check_layout.addWidget(self.rules_button, 1, 1)
+
 
         # These controls only appear in Passphrase mode. The checkbox adds
         # one cryptographically random 10–99 number, separated as selected.
@@ -556,46 +524,47 @@ class PasswordWindow(QMainWindow):
         phrase_layout.addWidget(self.phrase_language, 2, 1)
         phrase_layout.setColumnStretch(1, 1)
         self.phrase_options_widget.hide()
-        options_col.addWidget(self.phrase_options_widget)
-        options_col.addStretch(1)
-        options_col.addWidget(self.ocean_preset_box)
-        sections_row.addWidget(self.ocean_options_panel, 18)
-        sections_row.addWidget(self.ocean_length_panel, 11)
+        options_col.addWidget(self.phrase_options_widget, 1)
+        self.mode_layout.addWidget(self.ocean_preset_box)
+        sections_row.addWidget(self.ocean_options_panel, 1)
+        sections_row.addWidget(self.ocean_length_panel, 1)
         group_layout.addWidget(self.ocean_sections, 1)
 
         self.generate_button = QPushButton('Passwort generieren')
-        # Compact, glossy call-to-action; do not stretch to the card width.
-        # The update installer keeps the existing #primaryButton design.
+        self.regenerate_button = self.generate_button
         self.generate_button.setObjectName('generatePasswordButton')
-        self.generate_button.setIcon(vector_icon('key', 34, '#FFD534'))
-        self.generate_button.setIconSize(QSize(32, 32))
+        self.generate_button.setIcon(vector_icon('update', 24, '#160D21'))
+        self.generate_button.setIconSize(QSize(24, 24))
         self.generate_button.setFixedHeight(40)
-        self.generate_button.setMaximumWidth(360)
         self.generate_button.setMinimumWidth(235)
         self.generate_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.generate_button.clicked.connect(self.generate)
 
         footer = QHBoxLayout()
         footer.setSpacing(5)
-        self.show_button = QPushButton('Anzeigen')
+        self.show_button = QPushButton()
         self.show_button.setIcon(vector_icon('eye', 18))
-        self.show_button.setObjectName('bottomAction')
+        self.show_button.setIconSize(QSize(26, 26))
+        self.show_button.setObjectName('squareAction')
+        self.show_button.setToolTip('Anzeigen')
+        self.show_button.setAccessibleName('Anzeigen')
         self.show_button.setCheckable(True)
         self.show_button.toggled.connect(self.toggle_visibility)
-        footer.addWidget(self.show_button, 1)
+        password_row.insertWidget(1, self.show_button)
         self.history_button = QPushButton('Verlauf')
         self.history_button.setIcon(vector_icon('history', 18))
         self.history_button.setObjectName('bottomAction')
         self.history_button.clicked.connect(self.show_history)
-        footer.addWidget(self.history_button, 1)
-        # Keep privacy and session-history actions above the final CTA.
-        footer.insertStretch(0, 1)
-        self.show_button.setMaximumWidth(130)
-        self.history_button.setMaximumWidth(130)
+        footer.addWidget(self.history_button)
+        footer.addWidget(self.analysis_button)
+        footer.addWidget(self.rules_button)
+        footer.addStretch()
+        self.countdown = ClipboardClock()
+        self.countdown.setObjectName('clipboardClock')
+        self.countdown.setMinimumHeight(28)
+        footer.addWidget(self.countdown)
         group_layout.addLayout(footer)
-        group_layout.addWidget(
-            self.generate_button, 0, Qt.AlignmentFlag.AlignHCenter
-        )
+        group_layout.addWidget(self.generate_button)
         layout.addWidget(group, 1)
         self.preset_combo.currentIndexChanged.connect(self.apply_password_preset)
         self.length.valueChanged.connect(self.mark_password_preset_manual)
@@ -612,7 +581,7 @@ class PasswordWindow(QMainWindow):
 
         # Language remains independently configurable.
         # There is only one language selector for the entire application.
-        language_card = GlossyGlassCard('SPRACHE')
+        language_card = Panel('SPRACHE')
         self.language_card = language_card
         self.secondary_cards.append(language_card)
         language_card.setSizePolicy(
@@ -630,7 +599,7 @@ class PasswordWindow(QMainWindow):
         language_card.body.addWidget(self.language_combo)
         settings_page_layout.addWidget(language_card, 0)
 
-        security_card = GlossyGlassCard('SICHERHEIT')
+        security_card = Panel('SICHERHEIT')
         self.security_card = security_card
         self.secondary_cards.append(security_card)
         security_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -647,11 +616,11 @@ class PasswordWindow(QMainWindow):
         clipboard_row.addWidget(self.clear_clipboard_checkbox, 1)
         self.clipboard_timeout_combo = QComboBox()
         self.clipboard_timeout_combo.setObjectName('clipboardTimeoutCombo')
-        for caption, seconds in (('30 Sekunden', 30), ('60 Sekunden', 60),
+        for caption, seconds in (('10 Sekunden', 10), ('15 Sekunden', 15), ('30 Sekunden', 30), ('60 Sekunden', 60),
                                  ('2 Minuten', 120)):
             self.clipboard_timeout_combo.addItem(caption, seconds)
         saved_seconds = self.settings.value(
-            'security/clipboard_seconds', 60, type=int
+            'security/clipboard_seconds', 30, type=int
         )
         timeout_index = self.clipboard_timeout_combo.findData(saved_seconds)
         self.clipboard_timeout_combo.setCurrentIndex(max(0, timeout_index))
@@ -679,7 +648,12 @@ class PasswordWindow(QMainWindow):
         self.history_confirm_checkbox.toggled.connect(
             lambda v: self.settings.setValue('security/confirm_history', v)
         )
-        security_card.body.addWidget(self.history_confirm_checkbox)
+        options = QHBoxLayout()
+        options.addWidget(self.history_confirm_checkbox, 1)
+        self.security_profiles = QPushButton('Sicherheitsprofile')
+        self.security_profiles.clicked.connect(self.privacy_settings)
+        options.addWidget(self.security_profiles)
+        security_card.body.addLayout(options)
         self.clear_clipboard_checkbox.setToolTip(
             'Nur löschen, solange das kopierte Passwort noch in der Zwischenablage steht.'
         )
@@ -689,6 +663,7 @@ class PasswordWindow(QMainWindow):
         self.clipboard_timer = QTimer(self)
         self.clipboard_timer.setSingleShot(True)
         self.clipboard_timer.timeout.connect(self.clear_copied_password)
+        QApplication.instance().aboutToQuit.connect(self.clear_clipboard_on_exit)
         self.clear_clipboard_checkbox.toggled.connect(self.configure_clipboard_clear)
         self.clipboard_timeout_combo.currentIndexChanged.connect(self.configure_clipboard_clear)
 
@@ -698,7 +673,7 @@ class PasswordWindow(QMainWindow):
         updates_page_layout.setSpacing(5)
         updates_page_layout.setContentsMargins(3, 4, 3, 3)
 
-        updates = GlossyGlassCard('UPDATE & VERSION')
+        updates = Panel('UPDATE & VERSION')
         self.glass_cards.append(updates)
         updates.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         updates_layout = updates.body
@@ -767,7 +742,7 @@ class PasswordWindow(QMainWindow):
 
         updates_page_layout.addWidget(updates, 0)
         # One CHANGELOG tile includes both version selection and release notes.
-        changelog_card = GlossyGlassCard('CHANGELOG')
+        changelog_card = Panel('CHANGELOG')
         self.changelog_card = changelog_card
         self.secondary_cards.append(changelog_card)
         changelog_card.setSizePolicy(QSizePolicy.Policy.Expanding,
@@ -820,7 +795,7 @@ class PasswordWindow(QMainWindow):
         info_layout.setContentsMargins(3, 4, 3, 3)
         info_layout.setSpacing(4)
         # Creator credit gets its own tile above the help tile.
-        self.info_card = GlossyGlassCard('ÜBER DAS PROGRAMM')
+        self.info_card = Panel('ÜBER DAS PROGRAMM')
         self.info_card.setObjectName('infoCreatorCard')
         self.info_card.setSizePolicy(QSizePolicy.Policy.Expanding,
                                      QSizePolicy.Policy.Preferred)
@@ -849,7 +824,7 @@ class PasswordWindow(QMainWindow):
         info_body.addWidget(self.info_description)
 
         # A separate Hilfe tile contains the replay tour and illustrated help.
-        self.info_help_card = GlossyGlassCard('ANLEITUNG & HILFE')
+        self.info_help_card = Panel('ANLEITUNG & HILFE')
         self.info_help_card.setObjectName('infoHelpCard')
         self.info_help_card.setSizePolicy(QSizePolicy.Policy.Expanding,
                                           QSizePolicy.Policy.Expanding)
@@ -897,7 +872,15 @@ class PasswordWindow(QMainWindow):
         self.status = QLabel('')
         self.status.setObjectName('globalStatus')
         self.status.setWordWrap(True)
-        content_layout.addWidget(self.status)
+        status_row = QHBoxLayout()
+        status_row.addWidget(self.status, 1)
+        self.other_clock = ClipboardClock()
+        self.other_clock.setMinimumHeight(28)
+        status_row.addWidget(self.other_clock)
+        content_layout.addLayout(status_row)
+        self.init_privacy()
+        self.profile_selector.setCurrentIndex(self.profile_selector.findData(self.profile))
+        self.profile_selector.activated.connect(self.select_security_profile)
 
         self.language_combo.currentIndexChanged.connect(self.change_language)
         self.apply_colors()
@@ -919,8 +902,7 @@ class PasswordWindow(QMainWindow):
         self.restore_window_geometry()
         # The first Qt style pass can precede window geometry restoration.
         # Re-evaluate final dimensions once all child widgets are constructed.
-        self._ocean_presentation_state = None
-        self.update_ocean_presentation()
+        self.update_presentation()
         self._shortcuts = []
         for key, callback in (
             ('Ctrl+G', self.generate),
@@ -935,7 +917,7 @@ class PasswordWindow(QMainWindow):
             shortcut.activated.connect(callback)
             self._shortcuts.append(shortcut)
         if self.reporter is not None:
-            self.reporter.note('UI_STARTED', 'neon interface ready', force=True)
+            self.reporter.note('UI_STARTED', 'Midnight Glass ready', force=True)
 
     def _t(self, german):
         """Translate only UI text, never generated secrets or release bodies."""
@@ -999,7 +981,7 @@ class PasswordWindow(QMainWindow):
         if not hasattr(self, '_i18n_combo_sources'):
             self._i18n_combo_sources = {}
         for combo in (self.phrase_separator, self.preset_combo,
-                      self.clipboard_timeout_combo, self.channel_combo):
+                      self.clipboard_timeout_combo, self.channel_combo, self.profile_selector):
             originals = self._i18n_combo_sources.get(combo)
             if originals is None or len(originals) != combo.count():
                 originals = [combo.itemText(i) for i in range(combo.count())]
@@ -1113,6 +1095,8 @@ class PasswordWindow(QMainWindow):
         elif self._clipboard_secret:
             self.clipboard_timer.start(self.clipboard_timeout_combo.currentData() * 1000)
 
+        self.refresh_countdown()
+
     def remember_copied_password(self, secret):
         """Track only our clipboard content, never overwrite newer user copies."""
         self.clipboard_timer.stop()
@@ -1124,6 +1108,8 @@ class PasswordWindow(QMainWindow):
     def clear_copied_password(self):
         secret = self._clipboard_secret
         self._clipboard_secret = None
+        self.clipboard_timer.stop()
+        self.refresh_countdown()
         if secret and self.clear_clipboard_checkbox.isChecked():
             clipboard = QApplication.clipboard()
             if clipboard.text() == secret:
@@ -1214,8 +1200,7 @@ class PasswordWindow(QMainWindow):
             self.length_slider.setRange(4, 10)
             self.length.setValue(6)
             self._set_ui(self.generate_button, 'Passphrase generieren')
-            self._set_ui(self.ocean_page_title, 'PASSPHRASE ERSTELLEN')
-            self._set_ui(self.ocean_output_caption, 'Generierte Passphrase')
+
             self._set_ui(self.ocean_length_heading, 'Passphrase-Wörter')
             self.ocean_min_label.setText('4')
             self.ocean_max_label.setText('10')
@@ -1224,31 +1209,37 @@ class PasswordWindow(QMainWindow):
             self._set_ui(self.length_label, 'Länge:')
             self.length.setRange(8, 128)
             self.length_slider.setRange(8, 128)
-            self.length.setValue(20)
+            self.length.setValue(PROFILES[self.profile][0])
             self._set_ui(self.generate_button, 'Passwort generieren')
-            self._set_ui(self.ocean_page_title, 'PASSWORT ERSTELLEN')
-            self._set_ui(self.ocean_output_caption, 'Generiertes Passwort')
+
             self._set_ui(self.ocean_length_heading, 'Passwort-Länge')
             self.ocean_min_label.setText('8')
             self.ocean_max_label.setText('128')
             self._set_placeholder(self.output, 'Generiertes Passwort')
-        self.output.clear()
-        self._set_ui(self.strength_label, '🛡  Stärke: --')
-        self.strength_bar.setValue(0)
-        self._set_ui(self.ocean_strength_value, '--')
-        self.update_ocean_presentation()
+        self.clear_result()
+        self.update_presentation()
         self._set_ui(self.status, '')
         if self.reporter is not None:
             self.reporter.note('MODE_CHANGED', 'passphrase' if self._phrase_mode else 'password', force=True)
 
     def toggle_visibility(self, visible):
+        self.reveal_timer.stop()
+        if visible:
+            self.reveal_timer.start(PROFILES[self.profile][2] * 1000)
         self.output.setEchoMode(
             QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password
         )
-        self._set_ui(self.show_button, 'Verbergen' if visible else 'Anzeigen')
+        action = 'Verbergen' if visible else 'Anzeigen'
+        self.show_button.setProperty('_i18n_de_tooltip', action)
+        self.show_button.setProperty('_i18n_de_accessible', action)
+        self.show_button.setToolTip(self._t(action))
+        self.show_button.setAccessibleName(self._t(action))
 
     def show_history(self):
         """Show only passwords from this session; never persist history."""
+        if not self.history_enabled:
+            return
+        self.expire_history()
         if self.history_confirm_checkbox.isChecked():
             answer = QMessageBox.question(
                 self, self._t('Privatsphäre'),
@@ -1269,20 +1260,48 @@ class PasswordWindow(QMainWindow):
         explanation.setWordWrap(True)
         layout.addWidget(explanation)
         entries = QListWidget()
-        for kind, secret in reversed(self._history):
-            entries.addItem(f'{self._t(kind)}: {secret}')
+        self.expire_history()
+        self._history_dialog = dialog
+        for kind, _ in reversed(self._history):
+            entries.addItem(f'{self._t(kind)} · ••••••••')
+        reveal_timer = QTimer(dialog)
+        reveal_timer.setSingleShot(True)
+
+        def mask():
+            reveal_timer.stop()
+            for row, (kind, _) in enumerate(reversed(self._history)):
+                entries.item(row).setText(f'{self._t(kind)} · ••••••••')
+
+        def reveal():
+            self.expire_history()
+            mask()
+            row = entries.currentRow()
+            if 0 <= row < len(self._history):
+                entries.item(row).setText(self._history[-1-row][1])
+                reveal_timer.start(PROFILES[self.profile][2] * 1000)
+
+        self._history_mask = mask
+        dialog.installEventFilter(self)
+        reveal_timer.timeout.connect(mask)
+        entries.currentRowChanged.connect(mask)
+        if entries.count():
+            entries.setCurrentRow(0)
         layout.addWidget(entries, 1)
         actions = QHBoxLayout()
+        reveal_button = QPushButton(self._t('Anzeigen'))
+        reveal_button.clicked.connect(reveal)
+        reveal_button.setEnabled(bool(self._history))
+        actions.addWidget(reveal_button)
         copy_button = QPushButton(self._t('Ausgewähltes kopieren'))
         copy_button.setEnabled(bool(self._history))
 
         def copy_selected():
+            self.expire_history()
             item = entries.currentRow()
-            if item < 0:
+            if not 0 <= item < len(self._history):
                 return
             secret = self._history[-1 - item][1]
-            QApplication.clipboard().setText(secret)
-            self.remember_copied_password(secret)
+            self.copy_secret(secret)
             dialog.accept()
             self._set_ui(self.status, 'Eintrag aus dem Verlauf kopiert.')
 
@@ -1291,7 +1310,7 @@ class PasswordWindow(QMainWindow):
         clear_button = QPushButton(self._t('Verlauf löschen'))
 
         def clear_history():
-            self._history.clear()
+            self.purge_history()
             entries.clear()
             copy_button.setEnabled(False)
 
@@ -1302,6 +1321,18 @@ class PasswordWindow(QMainWindow):
         actions.addWidget(close_button)
         layout.addLayout(actions)
         dialog.exec()
+        dialog.removeEventFilter(self)
+        self._history_mask = None
+        self._history_dialog = None
+        reveal_timer.stop()
+        entries.clear()
+        dialog.deleteLater()
+
+    def eventFilter(self, obj, event):
+        if (obj is getattr(self, '_history_dialog', None)
+                and event.type() == QEvent.Type.WindowDeactivate and self._history_mask):
+            self._history_mask()
+        return super().eventFilter(obj, event)
 
     def show_info(self):
         """Open Info as the fourth page inside the existing main window."""
@@ -1387,6 +1418,7 @@ class PasswordWindow(QMainWindow):
 
     def on_tab_changed(self, index):
         # Each of the four pages is fitted to the window, never scrolled.
+        self.other_clock.setVisible(index != 0 or self.width() < 740)
         self.tabs.updateGeometry()
         if index == 3:
             self.info_nav_button.setChecked(True)
@@ -1398,62 +1430,41 @@ class PasswordWindow(QMainWindow):
         if self.reporter is not None:
             self.reporter.note('NAVIGATE', f'tab={self.tab_names[index]}', force=True)
 
-    def update_ocean_presentation(self):
-        """Keep the real two-panel layout usable in all schemes and sizes."""
-        ocean = True  # Fixed reference design on every page.
-        wide = self.width() >= 780
-        state = (ocean, wide, self._phrase_mode)
-        # Avoid repeatedly changing Qt child geometry while its parent
-        # is being resized; only update when mode or breakpoint changes.
-        if state == self._ocean_presentation_state:
-            return
-        self._ocean_presentation_state = state
-        self.ocean_heading.setVisible(ocean and wide)
-        self.ocean_hero_icon.setVisible(ocean and wide)
-        for widget in (
-            self.ocean_output_caption, self.ocean_strength_caption,
-            self.ocean_strength_value, self.ocean_options_heading,
-            self.ocean_length_heading, self.ocean_length_range,
-        ):
-            widget.setVisible(ocean)
-        self.strength_label.setVisible(not ocean)
-        self.length_label.setVisible(not ocean)
-        self.length_value.setVisible(not ocean)
-        self.ocean_preset_box.setVisible(not self._phrase_mode)
-        if ocean and wide:
-            # Prevent the enormous empty panels from the previous design.
-            # Cap panel growth instead of resetting QWidget min/max heights
-            # on every resize, avoiding Qt binding invalidation under stress.
-            self.ocean_sections.setMaximumHeight(276 if self._phrase_mode else 232)
-            self.output.setFixedHeight(64)
-            self.copy_top_button.setFixedHeight(64)
-            self.regenerate_button.setFixedHeight(64)
-        else:
-            self.ocean_sections.setMaximumHeight(16777215)
-            self.output.setFixedHeight(43)
-            self.copy_top_button.setFixedHeight(43)
-            self.regenerate_button.setFixedHeight(43)
-        # Give the choices more breathing room on large screens without
-        # forcing a scrollbar when the same app is resized narrowly.
-        self.check_layout.setVerticalSpacing(10 if ocean and wide else 2)
-        self.ocean_options_layout.setSpacing(7 if ocean and wide else 5)
-        self.brand_subtitle.setVisible(not ocean)
-        self.brand_icon.setFixedSize(32, 36)
+    def update_presentation(self):
         desktop = self.width() >= 960
+        compact = self.width() < 740
+        self.ocean_preset_box.setVisible(not self._phrase_mode)
+        self.preset_title.setVisible(not compact)
+        self.profile_shield.setVisible(not compact)
+        self.profile_layout.setDirection(QHBoxLayout.Direction.TopToBottom if compact
+                                         else QHBoxLayout.Direction.LeftToRight)
+        if hasattr(self, 'other_clock'):
+            self.other_clock.setVisible(self.tabs.currentIndex() != 0 or compact)
+            self.countdown.setVisible(not compact)
+        self.length_label.hide()
+        self.length_value.hide()
+        self.output.setFixedHeight(60 if desktop else 44)
+        for button in (self.show_button, self.copy_top_button):
+            button.setFixedSize(50 if desktop else 44, 44)
+        self.check_layout.setVerticalSpacing(12 if desktop else 5)
+        inset = 20 if desktop else (8 if compact else 13)
+        for column in (self.ocean_options_layout, self.ocean_length_panel.layout()):
+            column.setContentsMargins(inset, 14 if desktop else 9, inset, 14 if desktop else 9)
+        self.nav_container.layout().setContentsMargins(85 if desktop else 5, 6, 85 if desktop else 5, 8)
+        self.password_group_layout.setSpacing(16 if desktop else 8)
+        self.mode_layout.setDirection(QHBoxLayout.Direction.TopToBottom if compact
+                                      else QHBoxLayout.Direction.LeftToRight)
         for button in self.nav_buttons + [self.info_nav_button]:
             button.setMinimumHeight(48 if desktop else 36)
-        for button in (self.password_mode_button, self.passphrase_mode_button):
-            button.setMinimumHeight(44 if desktop else 30)
-        self._set_ui(
-            self.brand_title,
-            'PasswortGenerator' if ocean else 'Passwort-Generator',
-        )
-        self.generate_button.setFixedHeight(57 if self.width() >= 960 else 40)
-        self.generate_button.setMaximumWidth(16777215 if ocean else 360)
-        self.password_group_layout.setAlignment(
-            self.generate_button,
-            Qt.AlignmentFlag(0) if ocean else Qt.AlignmentFlag.AlignHCenter,
-        )
+            button.setIconSize(QSize(20, 20) if not compact else QSize(16, 16))
+        self.generate_button.setFixedHeight(57 if desktop else 44)
+
+    def select_security_profile(self, index):
+        key = self.profile_selector.itemData(index)
+        if key != self.profile:
+            # Confirmation protects the current password and history from accidental erasure.
+            self.privacy_settings(initial=key)
+        self.profile_selector.setCurrentIndex(self.profile_selector.findData(self.profile))
 
     def update_navigation_labels(self):
         """Compact top-right text without hiding an available-update marker."""
@@ -1493,6 +1504,12 @@ class PasswordWindow(QMainWindow):
     def closeEvent(self, event):
         """Keep only window geometry, never secrets or session history."""
         if event.isAccepted():
+            self.clear_clipboard_on_exit()
+            self.purge_history()
+            self.reveal_timer.stop()
+            self.result_timer.stop()
+            self.output.clear()
+            self.refresh_countdown()
             self.clipboard_timer.stop()
             self._clipboard_secret = None
             self.settings.setValue('window/geometry', self.saveGeometry())
@@ -1507,46 +1524,18 @@ class PasswordWindow(QMainWindow):
         if hasattr(self, 'nav_buttons'):
             self.update_navigation_labels()
         if hasattr(self, 'ocean_sections'):
-            self.update_ocean_presentation()
-        if hasattr(self, 'check_layout') and hasattr(self, 'upper'):
-            compact = self.width() < 680
-            if compact != self._compact_options:
-                self._compact_options = compact
-                boxes = (self.upper, self.lower, self.digits, self.symbols, self.exclude)
-                for checkbox in boxes:
-                    self.check_layout.removeWidget(checkbox)
-                for index, checkbox in enumerate(boxes):
-                    row, column = (index, 0) if compact else (
-                        (index, 0) if index < 4 else (0, 1)
-                    )
-                    self.check_layout.addWidget(checkbox, row, column)
-        if (self._applied_palette is not None and
-                self._applied_palette != ('fixed-ocean-glass', self.width() < 960)):
+            self.update_presentation()
+        if self._applied_palette is not None and self._applied_palette != (self.width() < 960):
             self.apply_colors()
         if self.reporter is not None:
             self.reporter.note('RESIZE', f'{self.width()}x{self.height()}')
 
     def apply_colors(self, *_):
-        """Enforce the single design regardless of older saved preferences."""
-        self.background_surface.clear_background_image()
-        self.background_surface.set_base_color(FIXED_BG)
-        self.background_surface.set_ocean_mode(True)
-        self.background_surface.set_transparent_glass(True)
-        for card in self.glass_cards + self.secondary_cards + [self.info_card]:
-            card.set_glass_color(FIXED_BG, FIXED_ACCENT)
-            card.set_glass_mode(True)
-            card.set_ocean_mode(True)
-        if hasattr(self, 'ocean_sections'):
-            self.update_ocean_presentation()
-        palette = ('fixed-ocean-glass', self.width() < 960)
-        if self._applied_palette != palette:
-            self._applied_palette = palette
-            self.setStyleSheet(
-                build_glass_stylesheet(FIXED_BG, FIXED_FG) + '\n'
-                + neon_stylesheet(FIXED_BG, FIXED_FG, FIXED_ACCENT,
-                                  ocean_theme=True, compact=self.width() < 960)
-            )
-        self.generate_button.setFixedHeight(57 if self.width() >= 960 else 40)
+        compact = self.width() < 960
+        if self._applied_palette != compact:
+            self._applied_palette = compact
+            self.setStyleSheet(stylesheet(compact))
+        self.update_presentation()
 
     def generate(self):
         try:
@@ -1581,35 +1570,29 @@ class PasswordWindow(QMainWindow):
                     use_digits=self.digits.isChecked(),
                     use_symbols=self.symbols.isChecked(),
                     exclude_similar=self.exclude.isChecked(),
-                    excluded_chars=self._advanced_rules['excluded_chars'],
+                    **self._advanced_rules,
                 )
-                # Upper-bound estimate; constrained generation reduces the
-                # effective search space, so never claim a crack-time guarantee.
                 label, score = estimate_strength(
-                    generated,
-                    pool_size=max(2, round(2 ** (
-                        self._last_entropy_bits / self.length.value()
-                    )))
+                    generated, entropy_bits=self._last_entropy_bits
                 )
                 kind = 'Passwort'
         except ValueError as error:
             QMessageBox.warning(self, self._t('Auswahl fehlt'), self._t(str(error)))
             return
 
+        self.show_button.setChecked(False)
         self.output.setText(generated)
         self._set_ui(self.strength_label, f'🛡  Stärke: {label}')
         self._set_ui(self.ocean_strength_value, label)
         self.strength_bar.setValue(score)
         self._set_ui(self.status, f'{kind} erstellt.')
-        self._history.append((kind, generated))
-        del self._history[:-20]
+        self.record_secret(kind, generated)
         if self.reporter is not None:
             self.reporter.note('GENERATED', f'mode={kind.lower()}', force=True)
 
     def copy(self):
         if self.output.text():
-            QApplication.clipboard().setText(self.output.text())
-            self.remember_copied_password(self.output.text())
+            self.copy_secret(self.output.text())
             self._set_ui(self.status, 'In die Zwischenablage kopiert.')
 
     @staticmethod
@@ -1620,8 +1603,39 @@ class PasswordWindow(QMainWindow):
         request.setTransferTimeout(30000)
         return request
 
+    def _refresh_update_channel_enabled(self):
+        self.channel_combo.setEnabled(
+            self.check_reply is None and self.download_reply is None
+            and self._rollback_reply is None and not self._rollback_pending
+        )
+
+
+    def clear_clipboard_on_exit(self):
+        """Forget our copy on exit without updating widgets or newer clipboard data."""
+        secret = self._clipboard_secret
+        if secret is None:
+            return
+        enabled = self.clear_clipboard_checkbox.isChecked()
+        if enabled and secret:
+            clipboard = QApplication.clipboard()
+            if clipboard.text() == secret:
+                clipboard.clear()
+        self.clipboard_timer.stop()
+        self._clipboard_secret = None
+
+
     def change_update_channel(self, *_):
         """Switch feed only; never silently uninstall or replace an app."""
+        if self.download_reply is not None:
+            blocked = self.channel_combo.blockSignals(True)
+            try:
+                self.channel_combo.setCurrentIndex(
+                    self.channel_combo.findData(self.update_channel)
+                )
+            finally:
+                self.channel_combo.blockSignals(blocked)
+            self._set_ui(self.update_status, 'Kanalwechsel während des Downloads nicht möglich.')
+            return
         selected = self.channel_combo.currentData()
         if selected not in ('stable', 'unstable') or selected == self.update_channel:
             return
@@ -1685,7 +1699,7 @@ class PasswordWindow(QMainWindow):
         reply = self.check_reply
         self.check_reply = None
         self.check_button.setEnabled(True)
-        self.channel_combo.setEnabled(True)
+        self._refresh_update_channel_enabled()
         startup_check = self._startup_update_check_pending
         self._startup_update_check_pending = False
         if reply is None:
@@ -1900,6 +1914,7 @@ class PasswordWindow(QMainWindow):
         request = self.make_request(
             f'https://api.github.com/repos/{REPO}/releases/tags/{selected_tag}'
         )
+        self.channel_combo.setEnabled(False)
         self._rollback_reply = self.network.get(request)
         self._rollback_reply.finished.connect(self.rollback_release_finished)
 
@@ -1943,6 +1958,9 @@ class PasswordWindow(QMainWindow):
                 self, self._t('Wiederherstellung fehlgeschlagen'), self._t(str(error))
             )
         finally:
+            if self.download_reply is None:
+                self._rollback_pending = False
+            self._refresh_update_channel_enabled()
             reply.deleteLater()
 
     def download_update(self):
@@ -1957,13 +1975,16 @@ class PasswordWindow(QMainWindow):
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
+        self._download_channel = self.update_channel
+        self._download_asset = dict(self.latest_asset)
+        self._download_version = self.latest_version
         if self.reporter is not None:
-            self.reporter.note('UPDATE_DOWNLOAD_START', f'version={self.latest_version}', force=True)
-        install_path = (UNSTABLE_APPIMAGE if self.update_channel == 'unstable'
+            self.reporter.note('UPDATE_DOWNLOAD_START', f'version={self._download_version}', force=True)
+        install_path = (UNSTABLE_APPIMAGE if self._download_channel == 'unstable'
                         else INSTALLED_APPIMAGE)
         self.download_installed = (
             os.name != 'nt' and (
-                self.update_channel == 'unstable'
+                self._download_channel == 'unstable'
                 or (INSTALLED_APPIMAGE.is_file()
                     and os.access(INSTALLED_APPIMAGE.parent, os.W_OK))
             )
@@ -1973,11 +1994,11 @@ class PasswordWindow(QMainWindow):
         )
         download_dir = Path(download_location) if download_location else Path.home() / 'Downloads'
         if os.name == 'nt':
-            target = download_dir / self.latest_asset['name']
+            target = download_dir / self._download_asset['name']
         elif self.download_installed:
             target = install_path
         else:
-            target = download_dir / f'PasswortGenerator-{self.latest_version}-x86_64.AppImage'
+            target = download_dir / f'PasswortGenerator-{self._download_version}-x86_64.AppImage'
         stage = staging_path(target) if self.download_installed else target
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -1985,6 +2006,9 @@ class PasswordWindow(QMainWindow):
             if not save_file.open(QIODevice.OpenModeFlag.WriteOnly):
                 raise OSError(save_file.errorString())
         except OSError as error:
+            self._download_channel = None
+            self._download_asset = None
+            self._download_version = None
             QMessageBox.warning(self, self._t('Download nicht möglich'), self._t(str(error)))
             return
 
@@ -1996,10 +2020,42 @@ class PasswordWindow(QMainWindow):
         self.download_error = None
         self.download_button.setEnabled(False)
         self.check_button.setEnabled(False)
+        self.channel_combo.setEnabled(False)
         self.progress_bar.setValue(0)
         self.progress_bar.show()
-        self._set_ui(self.update_status, f'Lade {self.latest_version} von GitHub herunter …')
-        self.download_reply = self.network.get(self.make_request(self.latest_asset['browser_download_url']))
+        self._set_ui(self.update_status, f'Lade {self._download_version} von GitHub herunter …')
+        self._verified_manifest = None
+        self.request_signature()
+
+    def request_signature(self):
+        url = self._download_asset['browser_download_url'] + '.sigstore.json'
+        self.download_reply = self.network.get(self.make_request(url))
+        self.download_reply.setReadBufferSize(MAX_BUNDLE + 1)
+        self.download_reply.readyRead.connect(self.limit_signature)
+        self.download_reply.finished.connect(self.signature_finished)
+
+    def limit_signature(self):
+        if self.download_reply and self.download_reply.bytesAvailable() > MAX_BUNDLE:
+            self.download_reply.abort()
+
+    def signature_finished(self):
+        reply = self.download_reply
+        try:
+            if reply.error() != QNetworkReply.NetworkError.NoError:
+                raise ValueError('Missing signature')
+            verify_release(self._download_channel, self._download_version,
+                           self._download_asset, bytes(reply.readAll()))
+        except Exception:
+            self.download_error = self._t('Signatur fehlt oder ist ungültig. Installation blockiert.')
+            self.download_finished()
+            return
+        reply.deleteLater()
+        self.start_verified_download()
+
+    def start_verified_download(self):
+        self._verified_manifest = (self._download_channel, self._download_version,
+                                   dict(self._download_asset))
+        self.download_reply = self.network.get(self.make_request(self._download_asset['browser_download_url']))
         self.download_reply.readyRead.connect(self.read_download_data)
         self.download_reply.downloadProgress.connect(self.on_download_progress)
         self.download_reply.finished.connect(self.download_finished)
@@ -2009,6 +2065,10 @@ class PasswordWindow(QMainWindow):
             return
         data = bytes(self.download_reply.readAll())
         if not data:
+            return
+        if self.download_bytes + len(data) > int(self._download_asset.get('size', -1)):
+            self.download_error = 'Die Dateigröße stimmt nicht mit dem GitHub-Release überein.'
+            self.download_reply.abort()
             return
         if self.save_file.write(data) != len(data):
             self.download_error = 'Die neue Version konnte nicht vollständig gespeichert werden.'
@@ -2028,32 +2088,33 @@ class PasswordWindow(QMainWindow):
         reply = self.download_reply
         if reply is None:
             return
-        self.read_download_data()
-        self.download_reply = None
-        self.download_button.setEnabled(True)
-        self.check_button.setEnabled(True)
         installed_successfully = False
         try:
+            if not self.download_error:
+                self.read_download_data()
             if self.download_error:
                 raise ValueError(self.download_error)
             if reply.error() != QNetworkReply.NetworkError.NoError:
                 raise ValueError(reply.errorString())
-            if self.download_bytes != int(self.latest_asset.get('size', -1)):
+            if self.download_bytes != int(self._download_asset.get('size', -1)):
                 raise ValueError('Die Dateigröße stimmt nicht mit dem GitHub-Release überein.')
-            expected_digest = self.latest_asset.get('digest', '')
+            expected_digest = self._download_asset.get('digest', '')
             if not isinstance(expected_digest, str) or not expected_digest.startswith('sha256:'):
                 raise ValueError('GitHub hat keine SHA-256-Prüfsumme für dieses Release bereitgestellt.')
             actual_digest = self.download_hash.hexdigest()
             if actual_digest.lower() != expected_digest.split(':', 1)[1].lower():
                 raise ValueError('Die SHA-256-Prüfsumme stimmt nicht überein!')
+            if getattr(self, '_verified_manifest', None) != (
+                    self._download_channel, self._download_version, self._download_asset):
+                raise ValueError(self._t('Signatur fehlt oder ist ungültig. Installation blockiert.'))
             if not self.save_file.commit():
                 raise OSError(self.save_file.errorString())
             # Stable and Unstable use separate settings stores. Copy only the
             # explicitly chosen target channel before handing off to the
             # installed build, so old target preferences cannot reset it.
-            self.settings.setValue('updates/channel', self.update_channel)
+            self.settings.setValue('updates/channel', self._download_channel)
             self.settings.sync()
-            persist_installed_update_channel(self.update_channel)
+            persist_installed_update_channel(self._download_channel)
             if os.name == 'nt':
                 # The Inno installer closes old files and restarts the updated
                 # application after successful installation.
@@ -2063,7 +2124,7 @@ class PasswordWindow(QMainWindow):
                 if self.reporter is not None:
                     self.reporter.note(
                         'WINDOWS_UPDATE_SETUP_STARTED',
-                        f'version={self.latest_version}', force=True,
+                        f'version={self._download_version}', force=True,
                     )
                 installed_successfully = True
                 self.set_update_indicator()
@@ -2081,14 +2142,14 @@ class PasswordWindow(QMainWindow):
                 if self.reporter is not None:
                     self.reporter.note(
                         'UPDATE_INSTALLED',
-                        f'version={self.latest_version}, previous={bool(previous)}',
+                        f'version={self._download_version}, previous={bool(previous)}',
                         force=True,
                     )
             else:
                 if self.reporter is not None:
                     self.reporter.note(
                         'UPDATE_DOWNLOADED',
-                        f'version={self.latest_version}, standalone=True',
+                        f'version={self._download_version}, standalone=True',
                         force=True,
                     )
             installed_successfully = True
@@ -2096,7 +2157,7 @@ class PasswordWindow(QMainWindow):
             self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(100)
             self._set_ui(self.update_status, 
-                f'{self.latest_version} installiert. Die aktualisierte App wird neu gestartet …'
+                f'{self._download_version} installiert. Die aktualisierte App wird neu gestartet …'
             )
             self.download_button.hide()
 
@@ -2107,7 +2168,7 @@ class PasswordWindow(QMainWindow):
                 if self.reporter is not None:
                     self.reporter.error('UPDATE_RESTART_FAILED', error)
                 msg = (
-                    f'Update {self.latest_version} installiert, aber der automatische '
+                    f'Update {self._download_version} installiert, aber der automatische '
                     f'Neustart ist fehlgeschlagen: {error}\n'
                     'Bitte die App über das KDE-Menü erneut öffnen.'
                 )
@@ -2131,9 +2192,17 @@ class PasswordWindow(QMainWindow):
                     self.download_stage.unlink(missing_ok=True)
                 except OSError:
                     pass
+            self._verified_manifest = None
             self.save_file = None
             self.download_stage = None
             self._rollback_pending = False
+            self.download_reply = None
+            self._download_channel = None
+            self._download_asset = None
+            self._download_version = None
+            self.download_button.setEnabled(True)
+            self.check_button.setEnabled(self.check_reply is None)
+            self._refresh_update_channel_enabled()
             reply.deleteLater()
 
 
@@ -2143,6 +2212,8 @@ if __name__ == '__main__':
     app.setStyle('Fusion')
     reporter.log('QT_ENVIRONMENT', f'Qt platform={app.platformName()}')
     if '--verify-bundle' in sys.argv:
+        from sigstore.verify import Verifier
+        Verifier.production(offline=True)
         # Release CI calls the packaged executable on Windows. This validates
         # Qt plugins, asset paths, icons and top-level navigation without
         # making network requests or exposing generated passwords.

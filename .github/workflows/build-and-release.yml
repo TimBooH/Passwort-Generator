@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 # Verhindert parallele, doppelte Builds desselben Release-Zweigs.
 concurrency:
@@ -120,7 +121,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pyinstaller --noconfirm --windowed --name PasswortGenerator --add-data "assets/fonts:assets/fonts" main.py
+          pyinstaller --noconfirm --collect-data sigstore --recursive-copy-metadata sigstore --windowed --name PasswortGenerator --add-data "assets/fonts:assets/fonts" main.py
 
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications \
             AppDir/usr/share/icons/hicolor/scalable/apps
@@ -161,9 +162,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python release_signature.py stable "${{ steps.version.outputs.tag }}" PasswortGenerator-x86_64.AppImage
           gh release create "${{ steps.version.outputs.tag }}" \
             PasswortGenerator-x86_64.AppImage \
-            install.sh uninstall.sh SHA256SUMS \
+            PasswortGenerator-x86_64.AppImage.sigstore.json install.sh uninstall.sh SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
             --target "$(git rev-parse HEAD)" \
             --title "PasswortGenerator ${{ steps.version.outputs.tag }}" \
